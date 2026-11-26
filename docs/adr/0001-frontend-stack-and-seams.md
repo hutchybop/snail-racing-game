@@ -1,0 +1,3 @@
+# Frontend stack and seam-first architecture for v1
+
+For v1, we will ship a frontend-only app using TypeScript (strict, ESM) with Vite, Phaser (pinned exact stable version), and Bootstrap 5, with npm as the package manager and Node on the latest LTS line. We are keeping a seam-first structure (`src/domain`, `src/adapters/ui`, `src/adapters/phaser`, `src/app`) so gameplay logic remains independent of rendering and can be tested with Vitest at the Meeting Engine boundary first. Express is intentionally deferred until needed, but this structure preserves a low-friction path to later serve the built frontend and add APIs without rewriting core domain logic.
