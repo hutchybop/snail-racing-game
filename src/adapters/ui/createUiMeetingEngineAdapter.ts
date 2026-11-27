@@ -1,13 +1,7 @@
-import type {
-  MeetingEngine,
-  MeetingSnapshot,
+import {
+  createMeetingEngine,
+  type MeetingEngine,
 } from "../../domain/meeting-engine/meetingEngine";
 
-const initialSnapshot: MeetingSnapshot = {
-  meetingName: "snail Race: Race Night",
-  raceNumber: 1,
-};
-
-export const createUiMeetingEngineAdapter = (): MeetingEngine => ({
-  getSnapshot: () => initialSnapshot,
-});
+export const createUiMeetingEngineAdapter = (): MeetingEngine =>
+  createMeetingEngine();
