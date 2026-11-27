@@ -1,0 +1,15 @@
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #0b1024;
+  color: #f8f9fa;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+
+#app {
+  min-height: 100vh;
+}
