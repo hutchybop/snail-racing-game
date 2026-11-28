@@ -124,7 +124,9 @@ describe("Meeting engine", () => {
   });
 
   it("uses simulation race scores to determine winners instead of deterministic favorite selection", () => {
-    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.5, 0.5, 0.5),
+    });
     engine.createMeeting({ preset: "Short" });
 
     engine.setHorseAttributes({
@@ -168,8 +170,8 @@ describe("Meeting engine", () => {
   });
 
   it("supports deterministic seam tests through injected seeded randomness", () => {
-    const randomA = createSequenceRandom(0.12, 0.91, 0.33);
-    const randomB = createSequenceRandom(0.12, 0.91, 0.33);
+    const randomA = createSequenceRandom(0.12, 0.91, 0.33, 0.12, 0.91, 0.33);
+    const randomB = createSequenceRandom(0.12, 0.91, 0.33, 0.12, 0.91, 0.33);
     const engineA = createMeetingEngine({ random: randomA });
     const engineB = createMeetingEngine({ random: randomB });
 
@@ -221,9 +223,12 @@ describe("Meeting engine", () => {
   it("rerolls tie-break rolls until one unique highest roll is produced", () => {
     const engine = createMeetingEngine({
       random: createSequenceRandom(
+        0.9,
         0.5,
         0.5,
-        0.5,
+        0.4,
+        0.4,
+        0.2,
         0.4,
         0.4,
         0.2,
@@ -264,7 +269,9 @@ describe("Meeting engine", () => {
   });
 
   it("uses locked odds for rounded GBP payout and updates total paid out", () => {
-    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.5, 0.5, 0.5),
+    });
     engine.createMeeting({ preset: "Short" });
 
     engine.advancePhase();
@@ -290,7 +297,9 @@ describe("Meeting engine", () => {
   });
 
   it("does not record losing bets; only winning slips are captured", () => {
-    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.5, 0.5, 0.5),
+    });
     engine.createMeeting({ preset: "Short" });
     engine.advancePhase();
     engine.advancePhase();
@@ -321,7 +330,9 @@ describe("Meeting engine", () => {
   });
 
   it("rejects malformed stake values without mutating settlement state", () => {
-    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.5, 0.5, 0.5),
+    });
     engine.createMeeting({ preset: "Short" });
     engine.advancePhase();
     engine.advancePhase();
@@ -354,7 +365,9 @@ describe("Meeting engine", () => {
   });
 
   it("rejects invalid winning-slip player identity without mutating settlement state", () => {
-    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.5, 0.5, 0.5),
+    });
     engine.createMeeting({ preset: "Short" });
     engine.advancePhase();
     engine.advancePhase();
@@ -393,7 +406,9 @@ describe("Meeting engine", () => {
   });
 
   it("accepts winning-slip player identity at the 40-character v1 limit", () => {
-    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.5, 0.5, 0.5),
+    });
     engine.createMeeting({ preset: "Short" });
     engine.advancePhase();
     engine.advancePhase();
@@ -414,7 +429,9 @@ describe("Meeting engine", () => {
   });
 
   it("returns snapshots that cannot mutate engine state by reference", () => {
-    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.5, 0.5, 0.5),
+    });
     engine.createMeeting({ preset: "Short" });
 
     const snapshotBefore = engine.getSnapshot();
@@ -519,7 +536,7 @@ describe("Meeting engine", () => {
 
   it("applies exactly one random +2 enhancement when there is a Stable Auction winner", () => {
     const engine = createMeetingEngine({
-      random: createSequenceRandom(0.5, 0.5, 0.5, 0.2),
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.2),
     });
     engine.createMeeting({ preset: "Short" });
 
@@ -575,7 +592,7 @@ describe("Meeting engine", () => {
 
   it("does not mutate locked settlement odds after post-betting Stable Auction effects", () => {
     const engine = createMeetingEngine({
-      random: createSequenceRandom(0.5, 0.5, 0.5, 0),
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0),
     });
     engine.createMeeting({ preset: "Short" });
 
@@ -609,14 +626,8 @@ describe("Meeting engine", () => {
     expect(eventRaceNumbers.length).toBeLessThanOrEqual(snapshot.totalRaces);
   });
 
-  it("defaults random race events to occasional occurrence without dominating core simulation quality", () => {
-    const random = createSeededRandom(42);
-    const engine = createMeetingEngine({ random });
-
-    let totalRaces = 0;
-    let totalEvents = 0;
-    let steadyShellWins = 0;
-
+  it("keeps random race events occasional and non-dominant across multiple seeded simulations", () => {
+    const seeds = [7, 42, 123, 2026, 9001];
     const dominantAttributes = {
       speed: 10,
       stamina: 10,
@@ -637,63 +648,201 @@ describe("Meeting engine", () => {
       finishingAbility: 1,
     };
 
-    for (let meeting = 0; meeting < 40; meeting += 1) {
-      engine.createMeeting({ preset: "Standard" });
-      let previousEventCount = 0;
+    let totalRaces = 0;
+    let totalEvents = 0;
+    let totalSteadyShellWins = 0;
 
-      while (engine.getSnapshot().lifecycle !== "Complete") {
-        const snapshot = engine.getSnapshot();
+    for (const seed of seeds) {
+      const engine = createMeetingEngine({ random: createSeededRandom(seed) });
+      let seedRaces = 0;
+      let seedEvents = 0;
+      let seedSteadyShellWins = 0;
 
-        if (snapshot.racePhase === "Pre-race") {
-          engine.setHorseAttributes({
-            horseName: "Steady Shell",
-            attributes: dominantAttributes,
-          });
-          engine.setHorseAttributes({
-            horseName: "Rapid Trail",
-            attributes: weakAttributes,
-          });
-          engine.setHorseAttributes({
-            horseName: "Moon Glide",
-            attributes: weakAttributes,
-          });
-          engine.advancePhase();
-          continue;
-        }
+      for (let meeting = 0; meeting < 20; meeting += 1) {
+        engine.createMeeting({ preset: "Standard" });
+        let previousEventCount = 0;
 
-        if (snapshot.racePhase === "Auction") {
-          engine.recordStableAuctionOutcome({
-            winnerPlayerName: null,
-            winningBidGBP: null,
-            selectedHorseName: null,
-          });
-          engine.advancePhase();
-          continue;
-        }
+        while (engine.getSnapshot().lifecycle !== "Complete") {
+          const snapshot = engine.getSnapshot();
 
-        if (snapshot.racePhase === "Result") {
-          totalRaces += 1;
-          if (snapshot.winningHorseName === "Steady Shell") {
-            steadyShellWins += 1;
+          if (snapshot.racePhase === "Pre-race") {
+            engine.setHorseAttributes({
+              horseName: "Steady Shell",
+              attributes: dominantAttributes,
+            });
+            engine.setHorseAttributes({
+              horseName: "Rapid Trail",
+              attributes: weakAttributes,
+            });
+            engine.setHorseAttributes({
+              horseName: "Moon Glide",
+              attributes: weakAttributes,
+            });
+            engine.advancePhase();
+            continue;
           }
 
-          const eventCount = snapshot.randomRaceEvents.length;
-          totalEvents += eventCount - previousEventCount;
-          previousEventCount = eventCount;
+          if (snapshot.racePhase === "Auction") {
+            engine.recordStableAuctionOutcome({
+              winnerPlayerName: null,
+              winningBidGBP: null,
+              selectedHorseName: null,
+            });
+            engine.advancePhase();
+            continue;
+          }
+
+          if (snapshot.racePhase === "Result") {
+            seedRaces += 1;
+            if (snapshot.winningHorseName === "Steady Shell") {
+              seedSteadyShellWins += 1;
+            }
+
+            const eventCount = snapshot.randomRaceEvents.length;
+            seedEvents += eventCount - previousEventCount;
+            previousEventCount = eventCount;
+
+            engine.advancePhase();
+            continue;
+          }
 
           engine.advancePhase();
-          continue;
         }
-
-        engine.advancePhase();
       }
+
+      const seedEventRate = seedEvents / seedRaces;
+      const seedSteadyShellWinRate = seedSteadyShellWins / seedRaces;
+
+      expect(seedEventRate).toBeGreaterThanOrEqual(0.24);
+      expect(seedEventRate).toBeLessThanOrEqual(0.46);
+      expect(seedSteadyShellWinRate).toBeGreaterThan(0.9);
+
+      totalRaces += seedRaces;
+      totalEvents += seedEvents;
+      totalSteadyShellWins += seedSteadyShellWins;
     }
 
     const eventRate = totalEvents / totalRaces;
-    const dominantWinRate = steadyShellWins / totalRaces;
+    const dominantWinRate = totalSteadyShellWins / totalRaces;
 
-    expect(eventRate).toBeGreaterThanOrEqual(0.28);
-    expect(eventRate).toBeLessThanOrEqual(0.42);
-    expect(dominantWinRate).toBeGreaterThan(0.55);
+    expect(eventRate).toBeGreaterThanOrEqual(0.3);
+    expect(eventRate).toBeLessThanOrEqual(0.4);
+    expect(dominantWinRate).toBeGreaterThan(0.9);
+  });
+
+  it("uses independent rolls for event occurrence and horse performance variation", () => {
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(
+        0.1,
+        0.5,
+        0.9,
+        0.95,
+        0.5,
+        0.5,
+      ),
+    });
+    engine.createMeeting({ preset: "Short" });
+
+    const equalAttributes = {
+      speed: 6,
+      stamina: 6,
+      acceleration: 6,
+      agility: 6,
+      temperament: 6,
+      mudTolerance: 6,
+      finishingAbility: 6,
+    };
+
+    engine.setHorseAttributes({ horseName: "Steady Shell", attributes: equalAttributes });
+    engine.setHorseAttributes({ horseName: "Rapid Trail", attributes: equalAttributes });
+    engine.setHorseAttributes({ horseName: "Moon Glide", attributes: equalAttributes });
+
+    engine.advancePhase();
+    engine.advancePhase();
+    engine.advancePhase();
+
+    const snapshot = engine.getSnapshot();
+    expect(snapshot.currentRandomRaceEvent).toEqual({
+      raceNumber: 1,
+      horseName: "Rapid Trail",
+      effect: "setback",
+      modifier: -0.18,
+    });
+    expect(snapshot.winningHorseName).toBe("Steady Shell");
+  });
+
+  it("sets and clears current random race event while preserving event history between races", () => {
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(
+        0.1,
+        0.1,
+        0.1,
+        0.9,
+        0.2,
+        0.8,
+        0.9,
+        0.2,
+        0.8,
+        0.4,
+        0.4,
+        0.4,
+        0.4,
+        0.4,
+        0.4,
+      ),
+    });
+    engine.createMeeting({ preset: "Short" });
+
+    expect(engine.getSnapshot().currentRandomRaceEvent).toBeNull();
+    expect(engine.getSnapshot().randomRaceEvents).toHaveLength(0);
+
+    engine.advancePhase();
+    engine.advancePhase();
+    expect(engine.getSnapshot().racePhase).toBe("Running");
+    expect(engine.getSnapshot().currentRandomRaceEvent).toBeNull();
+
+    engine.advancePhase();
+    const raceOneResult = engine.getSnapshot();
+    expect(raceOneResult.racePhase).toBe("Result");
+    expect(raceOneResult.raceNumber).toBe(1);
+    expect(raceOneResult.currentRandomRaceEvent).toEqual({
+      raceNumber: 1,
+      horseName: "Steady Shell",
+      effect: "surge",
+      modifier: 0.18,
+    });
+    expect(raceOneResult.randomRaceEvents).toEqual([raceOneResult.currentRandomRaceEvent]);
+
+    const firstRaceEvent = raceOneResult.randomRaceEvents[0];
+    expect(firstRaceEvent).toBeDefined();
+
+    engine.advancePhase();
+    const raceTwoPreRace = engine.getSnapshot();
+    expect(raceTwoPreRace.racePhase).toBe("Pre-race");
+    expect(raceTwoPreRace.raceNumber).toBe(2);
+    expect(raceTwoPreRace.currentRandomRaceEvent).toBeNull();
+    expect(raceTwoPreRace.randomRaceEvents).toEqual([firstRaceEvent]);
+
+    engine.advancePhase();
+    engine.advancePhase();
+    expect(engine.getSnapshot().racePhase).toBe("Auction");
+    expect(
+      engine.recordStableAuctionOutcome({
+        winnerPlayerName: null,
+        winningBidGBP: null,
+        selectedHorseName: null,
+      }),
+    ).toBe(true);
+
+    engine.advancePhase();
+    expect(engine.getSnapshot().racePhase).toBe("Running");
+    expect(engine.getSnapshot().currentRandomRaceEvent).toBeNull();
+
+    engine.advancePhase();
+    const raceTwoResult = engine.getSnapshot();
+    expect(raceTwoResult.racePhase).toBe("Result");
+    expect(raceTwoResult.raceNumber).toBe(2);
+    expect(raceTwoResult.currentRandomRaceEvent).toBeNull();
+    expect(raceTwoResult.randomRaceEvents).toEqual([firstRaceEvent]);
   });
 });

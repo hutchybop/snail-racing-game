@@ -483,13 +483,13 @@ const randomRaceEventEffects: ReadonlyArray<RandomRaceEventEffect> = [
   "setback",
 ];
 
-const maybeCreateRandomRaceEventFromRolls = (
+const maybeCreateRandomRaceEvent = (
   snapshot: MeetingSnapshot,
-  randomRolls: ReadonlyArray<number>,
+  random: () => number,
 ): RandomRaceEvent | null => {
-  const occurrenceRoll = clamp(randomRolls[0] ?? 1, 0, 1);
-  const horseRoll = clamp(randomRolls[1] ?? occurrenceRoll, 0, 0.999999);
-  const effectRoll = clamp(randomRolls[2] ?? horseRoll, 0, 0.999999);
+  const occurrenceRoll = clamp(random(), 0, 1);
+  const horseRoll = clamp(random(), 0, 0.999999);
+  const effectRoll = clamp(random(), 0, 0.999999);
 
   if (occurrenceRoll >= randomRaceEventOccurrenceRate || snapshot.horses.length === 0) {
     return null;
@@ -520,8 +520,8 @@ const findWinningHorse = (
     return { winningHorseName: null, randomRaceEvent: null };
   }
 
+  const randomRaceEvent = maybeCreateRandomRaceEvent(snapshot, random);
   const randomRolls = snapshot.horses.map(() => clamp(random(), 0, 1));
-  const randomRaceEvent = maybeCreateRandomRaceEventFromRolls(snapshot, randomRolls);
   const simulationModifierByHorse =
     randomRaceEvent === null
       ? snapshot.simulationModifierByHorse
