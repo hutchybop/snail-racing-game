@@ -3,7 +3,13 @@ import { createMeetingEngine } from "../../src/domain/meeting-engine/meetingEngi
 
 const createSequenceRandom = (...values: number[]): (() => number) => {
   const queue = [...values];
-  return () => queue.shift() ?? 0.5;
+  return () => {
+    const value = queue.shift();
+    if (value === undefined) {
+      throw new Error("Deterministic random sequence exhausted");
+    }
+    return value;
+  };
 };
 
 describe("Meeting engine", () => {
@@ -152,6 +158,15 @@ describe("Meeting engine", () => {
     expect(engineA.getSnapshot().winningHorseName).toBe(
       engineB.getSnapshot().winningHorseName,
     );
+  });
+
+  it("fails fast when deterministic random sequence is exhausted", () => {
+    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5) });
+    engine.createMeeting({ preset: "Short" });
+    engine.advancePhase();
+    engine.advancePhase();
+
+    expect(() => engine.advancePhase()).toThrow("Deterministic random sequence exhausted");
   });
 
   it("rejects simulation modifiers before running phase", () => {
