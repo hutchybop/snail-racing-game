@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createMeetingEngine } from "../../src/domain/meeting-engine/meetingEngine";
 
+const createSequenceRandom = (...values: number[]): (() => number) => {
+  const queue = [...values];
+  return () => queue.shift() ?? 0.5;
+};
+
 describe("Meeting engine", () => {
   it("creates a Meeting with the selected preset", () => {
     const engine = createMeetingEngine();
@@ -53,66 +58,201 @@ describe("Meeting engine", () => {
     });
   });
 
-  it("locks odds at betting close and uses locked odds for rounded GBP payout", () => {
+  it("derives decimal odds from simulation inputs and locks them at betting close", () => {
     const engine = createMeetingEngine();
     engine.createMeeting({ preset: "Short" });
 
-    engine.setHorseOdds({ horseName: "Steady Shell", decimalOdds: 2.49 });
-    engine.advancePhase();
-    engine.setHorseOdds({ horseName: "Steady Shell", decimalOdds: 2.4 });
+    const beforeChanges = engine.getSnapshot().decimalOddsByHorse;
+    engine.setHorseAttributes({
+      horseName: "Steady Shell",
+      attributes: {
+        speed: 10,
+        stamina: 8,
+        acceleration: 9,
+        agility: 8,
+        temperament: 8,
+        mudTolerance: 5,
+        finishingAbility: 9,
+      },
+    });
+    const afterChanges = engine.getSnapshot().decimalOddsByHorse;
+
+    expect(afterChanges["Steady Shell"]).not.toBe(beforeChanges["Steady Shell"]);
 
     engine.advancePhase();
-    engine.setHorseOdds({ horseName: "Steady Shell", decimalOdds: 9.9 });
     engine.advancePhase();
+    const lockedAtClose = engine.getSnapshot().lockedDecimalOddsByHorse;
+    expect(lockedAtClose).not.toBeNull();
+
+    engine.setSimulationModifier({ horseName: "Steady Shell", modifier: -0.9 });
+    expect(engine.getSnapshot().lockedDecimalOddsByHorse).toEqual(lockedAtClose);
+  });
+
+  it("uses simulation race scores to determine winners instead of deterministic favorite selection", () => {
+    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    engine.createMeeting({ preset: "Short" });
+
+    engine.setHorseAttributes({
+      horseName: "Steady Shell",
+      attributes: {
+        speed: 8,
+        stamina: 8,
+        acceleration: 8,
+        agility: 8,
+        temperament: 8,
+        mudTolerance: 8,
+        finishingAbility: 8,
+      },
+    });
+    engine.setHorseAttributes({
+      horseName: "Rapid Trail",
+      attributes: {
+        speed: 7,
+        stamina: 7,
+        acceleration: 7,
+        agility: 7,
+        temperament: 7,
+        mudTolerance: 7,
+        finishingAbility: 7,
+      },
+    });
+
+    engine.advancePhase();
+    engine.advancePhase();
+    const lockedFavorite = engine.getSnapshot().lockedDecimalOddsByHorse;
+    expect(lockedFavorite).not.toBeNull();
+    expect(lockedFavorite?.["Steady Shell"]).toBeLessThan(
+      lockedFavorite?.["Rapid Trail"] ?? Number.POSITIVE_INFINITY,
+    );
+
+    engine.setSimulationModifier({ horseName: "Steady Shell", modifier: -1 });
+    engine.setSimulationModifier({ horseName: "Rapid Trail", modifier: 1 });
+    engine.advancePhase();
+
+    expect(engine.getSnapshot().winningHorseName).toBe("Rapid Trail");
+  });
+
+  it("supports deterministic seam tests through injected seeded randomness", () => {
+    const randomA = createSequenceRandom(0.12, 0.91, 0.33);
+    const randomB = createSequenceRandom(0.12, 0.91, 0.33);
+    const engineA = createMeetingEngine({ random: randomA });
+    const engineB = createMeetingEngine({ random: randomB });
+
+    engineA.createMeeting({ preset: "Short" });
+    engineB.createMeeting({ preset: "Short" });
+
+    engineA.advancePhase();
+    engineA.advancePhase();
+    engineA.advancePhase();
+
+    engineB.advancePhase();
+    engineB.advancePhase();
+    engineB.advancePhase();
+
+    expect(engineA.getSnapshot().winningHorseName).toBe(
+      engineB.getSnapshot().winningHorseName,
+    );
+  });
+
+  it("rerolls tie-break rolls until one unique highest roll is produced", () => {
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(
+        0.5,
+        0.5,
+        0.5,
+        0.4,
+        0.4,
+        0.2,
+        0.8,
+      ),
+    });
+    engine.createMeeting({ preset: "Short" });
+
+    const tieAttributes = {
+      speed: 6,
+      stamina: 6,
+      acceleration: 6,
+      agility: 6,
+      temperament: 6,
+      mudTolerance: 6,
+      finishingAbility: 6,
+    };
+    engine.setHorseAttributes({ horseName: "Steady Shell", attributes: tieAttributes });
+    engine.setHorseAttributes({ horseName: "Rapid Trail", attributes: tieAttributes });
+    engine.setHorseAttributes({
+      horseName: "Moon Glide",
+      attributes: {
+        speed: 3,
+        stamina: 3,
+        acceleration: 3,
+        agility: 3,
+        temperament: 3,
+        mudTolerance: 3,
+        finishingAbility: 3,
+      },
+    });
+
+    engine.advancePhase();
+    engine.advancePhase();
+    engine.advancePhase();
+
+    expect(engine.getSnapshot().winningHorseName).toBe("Rapid Trail");
+  });
+
+  it("uses locked odds for rounded GBP payout and updates total paid out", () => {
+    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    engine.createMeeting({ preset: "Short" });
+
+    engine.advancePhase();
+    engine.advancePhase();
+    const lockedOdds = engine.getSnapshot().lockedDecimalOddsByHorse;
+    expect(lockedOdds).not.toBeNull();
+
+    engine.advancePhase();
+    const winner = engine.getSnapshot().winningHorseName;
+    expect(winner).not.toBeNull();
 
     const wasRecorded = engine.recordWinningSlip({
       playerName: "Alex",
-      horseName: "Steady Shell",
+      horseName: winner ?? "",
       stakeGBP: 5,
     });
 
+    const winningOdds = lockedOdds?.[winner ?? ""] ?? 0;
+    const expectedPayout = Math.round(5 * winningOdds);
     expect(wasRecorded).toBe(true);
-    expect(engine.getSnapshot().winningSlips).toMatchObject([
-      {
-        playerName: "Alex",
-        horseName: "Steady Shell",
-        decimalOdds: 2.4,
-        payoutGBP: 12,
-      },
-    ]);
-    expect(engine.getSnapshot().totalPaidOutByPlayer).toMatchObject({
-      Alex: 12,
-    });
+    expect(engine.getSnapshot().winningSlips[0]?.payoutGBP).toBe(expectedPayout);
+    expect(engine.getSnapshot().totalPaidOutByPlayer["Alex"]).toBe(expectedPayout);
   });
 
   it("does not record losing bets; only winning slips are captured", () => {
-    const engine = createMeetingEngine();
+    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
     engine.createMeeting({ preset: "Short" });
-    engine.setHorseOdds({ horseName: "Steady Shell", decimalOdds: 2.2 });
-    engine.setHorseOdds({ horseName: "Rapid Trail", decimalOdds: 3.2 });
+    engine.advancePhase();
+    engine.advancePhase();
+    engine.advancePhase();
 
-    engine.advancePhase();
-    engine.advancePhase();
-    engine.advancePhase();
+    const winner = engine.getSnapshot().winningHorseName;
+    expect(winner).not.toBeNull();
+    const losingHorse = engine
+      .getSnapshot()
+      .horses.find((horse) => horse.name !== winner)?.name;
+    expect(losingHorse).toBeDefined();
 
     const losingRecorded = engine.recordWinningSlip({
       playerName: "Sam",
-      horseName: "Rapid Trail",
+      horseName: losingHorse ?? "",
       stakeGBP: 10,
     });
     const winningRecorded = engine.recordWinningSlip({
       playerName: "Sam",
-      horseName: "Steady Shell",
+      horseName: winner ?? "",
       stakeGBP: 10,
     });
 
     expect(losingRecorded).toBe(false);
     expect(winningRecorded).toBe(true);
     expect(engine.getSnapshot().winningSlips).toHaveLength(1);
-    expect(engine.getSnapshot().winningSlips[0]).toMatchObject({
-      playerName: "Sam",
-      horseName: "Steady Shell",
-      payoutGBP: 22,
-    });
+    expect(engine.getSnapshot().winningSlips[0]?.horseName).toBe(winner);
   });
 });

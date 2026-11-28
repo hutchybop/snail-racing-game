@@ -1,7 +1,9 @@
 export interface MeetingEngine {
   createMeeting(input: CreateMeetingInput): void;
   advancePhase(): void;
-  setHorseOdds(input: SetHorseOddsInput): void;
+  setHorseAttributes(input: SetHorseAttributesInput): void;
+  setCourseProfile(input: CourseProfile): void;
+  setSimulationModifier(input: SetSimulationModifierInput): void;
   recordWinningSlip(input: RecordWinningSlipInput): boolean;
   getSnapshot(): MeetingSnapshot;
 }
@@ -10,13 +12,47 @@ export interface CreateMeetingInput {
   preset: MeetingLengthPreset;
 }
 
+export interface CreateMeetingEngineOptions {
+  random?: () => number;
+}
+
 export type MeetingLengthPreset = "Short" | "Standard" | "Long";
 export type RacePhase = "Pre-race" | "Betting" | "Running" | "Result" | "Complete";
 export type MeetingLifecycle = "Not started" | "In progress" | "Complete";
 
-export interface SetHorseOddsInput {
+export interface HorseAttributes {
+  speed: number;
+  stamina: number;
+  acceleration: number;
+  agility: number;
+  temperament: number;
+  mudTolerance: number;
+  finishingAbility: number;
+}
+
+export interface Horse {
+  name: string;
+  attributes: HorseAttributes;
+}
+
+export type GroundCondition = "firm" | "good" | "soft" | "heavy" | "muddy";
+export type DistanceProfile = "sprint" | "standard" | "endurance";
+export type BendSeverity = "low" | "medium" | "high";
+
+export interface CourseProfile {
+  ground: GroundCondition;
+  distanceProfile: DistanceProfile;
+  bendSeverity: BendSeverity;
+}
+
+export interface SetHorseAttributesInput {
   horseName: string;
-  decimalOdds: number;
+  attributes: HorseAttributes;
+}
+
+export interface SetSimulationModifierInput {
+  horseName: string;
+  modifier: number;
 }
 
 export interface RecordWinningSlipInput {
@@ -41,6 +77,10 @@ export interface MeetingSnapshot {
   raceNumber: number;
   racePhase: RacePhase;
   lifecycle: MeetingLifecycle;
+  horses: ReadonlyArray<Horse>;
+  courseProfile: CourseProfile;
+  simulationModifierByHorse: Readonly<Record<string, number>>;
+  estimatedWinProbabilityByHorse: Readonly<Record<string, number>>;
   decimalOddsByHorse: Readonly<Record<string, number>>;
   lockedDecimalOddsByHorse: Readonly<Record<string, number>> | null;
   winningHorseName: string | null;
@@ -62,71 +102,371 @@ const raceFlow: ReadonlyArray<Exclude<RacePhase, "Complete">> = [
 ];
 
 const meetingName = "snail Race: Race Night";
-const defaultDecimalOddsByHorse: Record<string, number> = {
-  "Steady Shell": 2.8,
-  "Rapid Trail": 3.6,
-  "Moon Glide": 4.4,
+const houseMargin = 0.08;
+const minDecimalOdds = 1.2;
+const maxDecimalOdds = 20;
+const randomVariationBound = 0.08;
+
+const defaultCourseProfile: CourseProfile = {
+  ground: "good",
+  distanceProfile: "standard",
+  bendSeverity: "medium",
 };
 
-const cloneDefaultOdds = (): Record<string, number> => ({
-  ...defaultDecimalOddsByHorse,
-});
+const defaultHorses: ReadonlyArray<Horse> = [
+  {
+    name: "Steady Shell",
+    attributes: {
+      speed: 8,
+      stamina: 7,
+      acceleration: 7,
+      agility: 6,
+      temperament: 7,
+      mudTolerance: 5,
+      finishingAbility: 8,
+    },
+  },
+  {
+    name: "Rapid Trail",
+    attributes: {
+      speed: 7,
+      stamina: 6,
+      acceleration: 8,
+      agility: 7,
+      temperament: 6,
+      mudTolerance: 6,
+      finishingAbility: 7,
+    },
+  },
+  {
+    name: "Moon Glide",
+    attributes: {
+      speed: 6,
+      stamina: 8,
+      acceleration: 6,
+      agility: 8,
+      temperament: 7,
+      mudTolerance: 8,
+      finishingAbility: 6,
+    },
+  },
+];
 
-const toLockedOdds = (
-  decimalOddsByHorse: Readonly<Record<string, number>>,
-): Record<string, number> => ({ ...decimalOddsByHorse });
+const cloneHorses = (): Array<Horse> =>
+  defaultHorses.map((horse) => ({
+    name: horse.name,
+    attributes: { ...horse.attributes },
+  }));
 
-const findWinningHorse = (lockedDecimalOddsByHorse: Readonly<Record<string, number>>): string | null => {
-  let winner: string | null = null;
-  let winnerOdds = Number.POSITIVE_INFINITY;
+const clamp = (value: number, minimum: number, maximum: number): number =>
+  Math.min(maximum, Math.max(minimum, value));
 
-  for (const horseName of Object.keys(lockedDecimalOddsByHorse)) {
-    const odds = lockedDecimalOddsByHorse[horseName];
-    if (odds === undefined) {
+const toTwoDecimals = (value: number): number => Math.round(value * 100) / 100;
+
+const average = (values: ReadonlyArray<number>): number =>
+  values.reduce((sum, value) => sum + value, 0) / values.length;
+
+const asUnit = (value: number): number => clamp(value, 1, 10) / 10;
+
+const isValidAttributeValue = (value: number): boolean =>
+  Number.isInteger(value) && value >= 1 && value <= 10;
+
+const areValidAttributes = (attributes: HorseAttributes): boolean =>
+  isValidAttributeValue(attributes.speed) &&
+  isValidAttributeValue(attributes.stamina) &&
+  isValidAttributeValue(attributes.acceleration) &&
+  isValidAttributeValue(attributes.agility) &&
+  isValidAttributeValue(attributes.temperament) &&
+  isValidAttributeValue(attributes.mudTolerance) &&
+  isValidAttributeValue(attributes.finishingAbility);
+
+const computeBaseAbility = (attributes: HorseAttributes): number =>
+  asUnit(attributes.speed) * 0.2 +
+  asUnit(attributes.stamina) * 0.2 +
+  asUnit(attributes.acceleration) * 0.15 +
+  asUnit(attributes.agility) * 0.15 +
+  asUnit(attributes.temperament) * 0.1 +
+  asUnit(attributes.mudTolerance) * 0.1 +
+  asUnit(attributes.finishingAbility) * 0.1;
+
+const computeGroundSuitability = (
+  attributes: HorseAttributes,
+  ground: GroundCondition,
+): number => {
+  if (ground === "firm") {
+    return average([
+      asUnit(attributes.speed),
+      asUnit(attributes.acceleration),
+      asUnit(attributes.agility),
+    ]);
+  }
+
+  if (ground === "good") {
+    return average([
+      asUnit(attributes.speed),
+      asUnit(attributes.stamina),
+      asUnit(attributes.agility),
+    ]);
+  }
+
+  if (ground === "soft") {
+    return average([
+      asUnit(attributes.stamina),
+      asUnit(attributes.mudTolerance),
+      asUnit(attributes.temperament),
+    ]);
+  }
+
+  if (ground === "heavy") {
+    return average([
+      asUnit(attributes.stamina),
+      asUnit(attributes.mudTolerance),
+      asUnit(attributes.finishingAbility),
+    ]);
+  }
+
+  return average([
+    asUnit(attributes.mudTolerance),
+    asUnit(attributes.stamina),
+    asUnit(attributes.temperament),
+  ]);
+};
+
+const computeDistanceSuitability = (
+  attributes: HorseAttributes,
+  distanceProfile: DistanceProfile,
+): number => {
+  if (distanceProfile === "sprint") {
+    return average([
+      asUnit(attributes.speed),
+      asUnit(attributes.acceleration),
+      asUnit(attributes.finishingAbility),
+    ]);
+  }
+
+  if (distanceProfile === "standard") {
+    return average([
+      asUnit(attributes.speed),
+      asUnit(attributes.stamina),
+      asUnit(attributes.agility),
+      asUnit(attributes.temperament),
+    ]);
+  }
+
+  return average([
+    asUnit(attributes.stamina),
+    asUnit(attributes.temperament),
+    asUnit(attributes.finishingAbility),
+  ]);
+};
+
+const computeBendSuitability = (
+  attributes: HorseAttributes,
+  bendSeverity: BendSeverity,
+): number => {
+  if (bendSeverity === "low") {
+    return average([asUnit(attributes.speed), asUnit(attributes.acceleration)]);
+  }
+
+  if (bendSeverity === "medium") {
+    return average([
+      asUnit(attributes.agility),
+      asUnit(attributes.temperament),
+      asUnit(attributes.speed),
+    ]);
+  }
+
+  return average([
+    asUnit(attributes.agility),
+    asUnit(attributes.temperament),
+    asUnit(attributes.stamina),
+  ]);
+};
+
+const computeCourseSuitability = (
+  attributes: HorseAttributes,
+  courseProfile: CourseProfile,
+): number =>
+  average([
+    computeGroundSuitability(attributes, courseProfile.ground),
+    computeDistanceSuitability(attributes, courseProfile.distanceProfile),
+    computeBendSuitability(attributes, courseProfile.bendSeverity),
+  ]);
+
+const computePreRandomScore = (
+  horse: Horse,
+  courseProfile: CourseProfile,
+  simulationModifierByHorse: Readonly<Record<string, number>>,
+): number => {
+  const baseAbility = computeBaseAbility(horse.attributes);
+  const courseSuitability = computeCourseSuitability(horse.attributes, courseProfile);
+  const activeModifier = clamp(simulationModifierByHorse[horse.name] ?? 0, -1, 1);
+
+  const score =
+    baseAbility * 0.7 + courseSuitability * 0.2 + activeModifier * 0.1;
+  return clamp(score, 0.01, 1);
+};
+
+const deriveProbabilitiesAndOdds = (
+  horses: ReadonlyArray<Horse>,
+  courseProfile: CourseProfile,
+  simulationModifierByHorse: Readonly<Record<string, number>>,
+): {
+  estimatedWinProbabilityByHorse: Record<string, number>;
+  decimalOddsByHorse: Record<string, number>;
+} => {
+  const preRandomScores = horses.map((horse) =>
+    computePreRandomScore(horse, courseProfile, simulationModifierByHorse),
+  );
+  const totalScore = preRandomScores.reduce((sum, score) => sum + score, 0);
+
+  const estimatedWinProbabilityByHorse: Record<string, number> = {};
+  const decimalOddsByHorse: Record<string, number> = {};
+
+  for (let i = 0; i < horses.length; i += 1) {
+    const horse = horses[i];
+    if (!horse) {
       continue;
     }
 
-    const hasBetterOdds = odds < winnerOdds;
-    const hasTieBreakWin = odds === winnerOdds && winner !== null && horseName < winner;
+    const probability = (preRandomScores[i] ?? 0.01) / totalScore;
+    const probabilityWithMargin = clamp(probability * (1 + houseMargin), 0.0001, 0.9999);
+    const decimalOdds = clamp(
+      toTwoDecimals(1 / probabilityWithMargin),
+      minDecimalOdds,
+      maxDecimalOdds,
+    );
 
-    if (hasBetterOdds || winner === null || hasTieBreakWin) {
-      winner = horseName;
-      winnerOdds = odds;
-    }
+    estimatedWinProbabilityByHorse[horse.name] = probability;
+    decimalOddsByHorse[horse.name] = decimalOdds;
   }
 
-  return winner;
+  return { estimatedWinProbabilityByHorse, decimalOddsByHorse };
 };
 
-export const createMeetingEngine = (): MeetingEngine => {
-  let snapshot: MeetingSnapshot = {
+const initialSimulationModifierByHorse = (
+  horses: ReadonlyArray<Horse>,
+): Record<string, number> =>
+  Object.fromEntries(horses.map((horse) => [horse.name, 0]));
+
+const recomputePreBettingModel = (snapshot: MeetingSnapshot): MeetingSnapshot => {
+  const { estimatedWinProbabilityByHorse, decimalOddsByHorse } = deriveProbabilitiesAndOdds(
+    snapshot.horses,
+    snapshot.courseProfile,
+    snapshot.simulationModifierByHorse,
+  );
+
+  return {
+    ...snapshot,
+    estimatedWinProbabilityByHorse,
+    decimalOddsByHorse,
+  };
+};
+
+const rollOneToTen = (random: () => number): number =>
+  Math.floor(clamp(random(), 0, 0.999999) * 10) + 1;
+
+const resolveTieBreakWinner = (
+  tiedHorseNames: ReadonlyArray<string>,
+  random: () => number,
+): string => {
+  let tied = [...tiedHorseNames];
+
+  while (true) {
+    const rolls = tied.map((horseName) => ({
+      horseName,
+      roll: rollOneToTen(random),
+    }));
+    const highestRoll = Math.max(...rolls.map((entry) => entry.roll));
+    const highestRollHorses = rolls
+      .filter((entry) => entry.roll === highestRoll)
+      .map((entry) => entry.horseName);
+
+    if (highestRollHorses.length === 1) {
+      return highestRollHorses[0] ?? tied[0] ?? "";
+    }
+
+    tied = highestRollHorses;
+  }
+};
+
+const findWinningHorse = (
+  snapshot: MeetingSnapshot,
+  random: () => number,
+): string | null => {
+  if (snapshot.horses.length === 0) {
+    return null;
+  }
+
+  const raceScores = snapshot.horses.map((horse) => {
+    const preRandomScore = computePreRandomScore(
+      horse,
+      snapshot.courseProfile,
+      snapshot.simulationModifierByHorse,
+    );
+    const randomVariation =
+      (clamp(random(), 0, 1) * 2 - 1) * randomVariationBound;
+    const raceScore = preRandomScore * (1 + randomVariation);
+    return {
+      horseName: horse.name,
+      raceScore,
+    };
+  });
+
+  const highestRaceScore = Math.max(...raceScores.map((entry) => entry.raceScore));
+  const topHorseNames = raceScores
+    .filter((entry) => Math.abs(entry.raceScore - highestRaceScore) < 1e-9)
+    .map((entry) => entry.horseName);
+
+  if (topHorseNames.length === 1) {
+    return topHorseNames[0] ?? null;
+  }
+
+  return resolveTieBreakWinner(topHorseNames, random);
+};
+
+const createInitialSnapshot = (): MeetingSnapshot => {
+  const horses = cloneHorses();
+  const simulationModifierByHorse = initialSimulationModifierByHorse(horses);
+  const { estimatedWinProbabilityByHorse, decimalOddsByHorse } = deriveProbabilitiesAndOdds(
+    horses,
+    defaultCourseProfile,
+    simulationModifierByHorse,
+  );
+
+  return {
     meetingName,
     meetingLengthPreset: "Standard",
     totalRaces: racesByPreset.Standard,
     raceNumber: 0,
     racePhase: "Pre-race",
     lifecycle: "Not started",
-    decimalOddsByHorse: cloneDefaultOdds(),
+    horses,
+    courseProfile: { ...defaultCourseProfile },
+    simulationModifierByHorse,
+    estimatedWinProbabilityByHorse,
+    decimalOddsByHorse,
     lockedDecimalOddsByHorse: null,
     winningHorseName: null,
     winningSlips: [],
     totalPaidOutByPlayer: {},
   };
+};
+
+export const createMeetingEngine = (
+  options: CreateMeetingEngineOptions = {},
+): MeetingEngine => {
+  const random = options.random ?? Math.random;
+  let snapshot: MeetingSnapshot = createInitialSnapshot();
 
   return {
     createMeeting: ({ preset }) => {
       snapshot = {
-        meetingName,
+        ...createInitialSnapshot(),
         meetingLengthPreset: preset,
         totalRaces: racesByPreset[preset],
         raceNumber: 1,
-        racePhase: "Pre-race",
         lifecycle: "In progress",
-        decimalOddsByHorse: cloneDefaultOdds(),
-        lockedDecimalOddsByHorse: null,
-        winningHorseName: null,
-        winningSlips: [],
-        totalPaidOutByPlayer: {},
       };
     },
     advancePhase: () => {
@@ -142,15 +482,13 @@ export const createMeetingEngine = (): MeetingEngine => {
         snapshot = {
           ...snapshot,
           racePhase: "Running",
-          lockedDecimalOddsByHorse: toLockedOdds(snapshot.decimalOddsByHorse),
+          lockedDecimalOddsByHorse: { ...snapshot.decimalOddsByHorse },
         };
         return;
       }
 
       if (snapshot.racePhase === "Running") {
-        const lockedOdds = snapshot.lockedDecimalOddsByHorse;
-        const winningHorseName =
-          lockedOdds === null ? null : findWinningHorse(lockedOdds);
+        const winningHorseName = findWinningHorse(snapshot, random);
         snapshot = {
           ...snapshot,
           racePhase: "Result",
@@ -177,11 +515,16 @@ export const createMeetingEngine = (): MeetingEngine => {
       }
 
       if (isResultPhase) {
+        const nextRaceSnapshot = createInitialSnapshot();
         snapshot = {
           ...snapshot,
           raceNumber: snapshot.raceNumber + 1,
           racePhase: "Pre-race",
-          decimalOddsByHorse: cloneDefaultOdds(),
+          horses: nextRaceSnapshot.horses,
+          courseProfile: nextRaceSnapshot.courseProfile,
+          simulationModifierByHorse: nextRaceSnapshot.simulationModifierByHorse,
+          estimatedWinProbabilityByHorse: nextRaceSnapshot.estimatedWinProbabilityByHorse,
+          decimalOddsByHorse: nextRaceSnapshot.decimalOddsByHorse,
           lockedDecimalOddsByHorse: null,
           winningHorseName: null,
         };
@@ -193,27 +536,75 @@ export const createMeetingEngine = (): MeetingEngine => {
         racePhase: raceFlow[currentIndex + 1] ?? snapshot.racePhase,
       };
     },
-    setHorseOdds: ({ horseName, decimalOdds }) => {
-      const canSetOdds =
+    setHorseAttributes: ({ horseName, attributes }) => {
+      const canSetAttributes =
         snapshot.lifecycle === "In progress" &&
         (snapshot.racePhase === "Pre-race" || snapshot.racePhase === "Betting") &&
-        decimalOdds >= 1;
+        areValidAttributes(attributes);
 
-      if (!canSetOdds) {
+      if (!canSetAttributes) {
         return;
       }
 
-      if (snapshot.decimalOddsByHorse[horseName] === undefined) {
+      const horseExists = snapshot.horses.some((horse) => horse.name === horseName);
+      if (!horseExists) {
         return;
       }
 
-      snapshot = {
+      snapshot = recomputePreBettingModel({
         ...snapshot,
-        decimalOddsByHorse: {
-          ...snapshot.decimalOddsByHorse,
-          [horseName]: decimalOdds,
+        horses: snapshot.horses.map((horse) =>
+          horse.name === horseName
+            ? {
+                ...horse,
+                attributes: { ...attributes },
+              }
+            : horse,
+        ),
+      });
+    },
+    setCourseProfile: (courseProfile) => {
+      const canSetCourseProfile =
+        snapshot.lifecycle === "In progress" &&
+        (snapshot.racePhase === "Pre-race" || snapshot.racePhase === "Betting");
+
+      if (!canSetCourseProfile) {
+        return;
+      }
+
+      snapshot = recomputePreBettingModel({
+        ...snapshot,
+        courseProfile: { ...courseProfile },
+      });
+    },
+    setSimulationModifier: ({ horseName, modifier }) => {
+      const canSetModifier =
+        snapshot.lifecycle === "In progress" &&
+        snapshot.racePhase !== "Result" &&
+        snapshot.racePhase !== "Complete";
+
+      if (!canSetModifier) {
+        return;
+      }
+
+      if (!snapshot.horses.some((horse) => horse.name === horseName)) {
+        return;
+      }
+
+      const nextSnapshot: MeetingSnapshot = {
+        ...snapshot,
+        simulationModifierByHorse: {
+          ...snapshot.simulationModifierByHorse,
+          [horseName]: clamp(modifier, -1, 1),
         },
       };
+
+      if (snapshot.racePhase === "Pre-race" || snapshot.racePhase === "Betting") {
+        snapshot = recomputePreBettingModel(nextSnapshot);
+        return;
+      }
+
+      snapshot = nextSnapshot;
     },
     recordWinningSlip: ({ playerName, horseName, stakeGBP }) => {
       const winningHorseName = snapshot.winningHorseName;
