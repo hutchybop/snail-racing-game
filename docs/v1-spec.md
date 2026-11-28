@@ -70,6 +70,7 @@ Build a family-friendly horse racing betting game where races are fully computer
 
 - App records winning payout entries only (winning slips)
 - App does not record losing bets
+- Winning-slip player identity constraint (v1): `playerName` must be 1-40 characters with no leading/trailing whitespace
 - App stores per-player **total paid out** (not net bankroll/profit)
 - Mid-game running winner visibility is suppressed
 - Final recap after last race includes per-player totals and interesting stats

@@ -106,6 +106,7 @@ const houseMargin = 0.08;
 const minDecimalOdds = 1.2;
 const maxDecimalOdds = 20;
 const randomVariationBound = 0.08;
+const maxPlayerNameLength = 40;
 
 const defaultCourseProfile: CourseProfile = {
   ground: "good",
@@ -179,6 +180,18 @@ const areValidAttributes = (attributes: HorseAttributes): boolean =>
   isValidAttributeValue(attributes.temperament) &&
   isValidAttributeValue(attributes.mudTolerance) &&
   isValidAttributeValue(attributes.finishingAbility);
+
+const isValidWinningSlipStake = (stakeGBP: number): boolean =>
+  Number.isFinite(stakeGBP) && stakeGBP >= 1;
+
+const isValidWinningSlipPlayerName = (playerName: string): boolean => {
+  const trimmedName = playerName.trim();
+  return (
+    trimmedName.length >= 1 &&
+    trimmedName.length <= maxPlayerNameLength &&
+    trimmedName === playerName
+  );
+};
 
 const computeBaseAbility = (attributes: HorseAttributes): number =>
   asUnit(attributes.speed) * 0.2 +
@@ -610,7 +623,8 @@ export const createMeetingEngine = (
         winningHorseName !== null &&
         lockedOdds !== null &&
         horseName === winningHorseName &&
-        stakeGBP >= 1;
+        isValidWinningSlipStake(stakeGBP) &&
+        isValidWinningSlipPlayerName(playerName);
 
       if (!canRecord) {
         return false;

@@ -276,6 +276,66 @@ describe("Meeting engine", () => {
     expect(engine.getSnapshot().winningSlips[0]?.horseName).toBe(winner);
   });
 
+  it("rejects malformed stake values without mutating settlement state", () => {
+    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    engine.createMeeting({ preset: "Short" });
+    engine.advancePhase();
+    engine.advancePhase();
+    engine.advancePhase();
+
+    const winner = engine.getSnapshot().winningHorseName;
+    expect(winner).not.toBeNull();
+    const beforeInvalidSettlement = engine.getSnapshot();
+
+    const infinityStakeRecorded = engine.recordWinningSlip({
+      playerName: "Alex",
+      horseName: winner ?? "",
+      stakeGBP: Number.POSITIVE_INFINITY,
+    });
+    const negativeInfinityStakeRecorded = engine.recordWinningSlip({
+      playerName: "Alex",
+      horseName: winner ?? "",
+      stakeGBP: Number.NEGATIVE_INFINITY,
+    });
+
+    expect(infinityStakeRecorded).toBe(false);
+    expect(negativeInfinityStakeRecorded).toBe(false);
+    expect(engine.getSnapshot()).toEqual(beforeInvalidSettlement);
+  });
+
+  it("rejects invalid winning-slip player identity without mutating settlement state", () => {
+    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    engine.createMeeting({ preset: "Short" });
+    engine.advancePhase();
+    engine.advancePhase();
+    engine.advancePhase();
+
+    const winner = engine.getSnapshot().winningHorseName;
+    expect(winner).not.toBeNull();
+    const beforeInvalidSettlement = engine.getSnapshot();
+
+    const emptyNameRecorded = engine.recordWinningSlip({
+      playerName: "",
+      horseName: winner ?? "",
+      stakeGBP: 5,
+    });
+    const leadingSpaceRecorded = engine.recordWinningSlip({
+      playerName: " Alex",
+      horseName: winner ?? "",
+      stakeGBP: 5,
+    });
+    const tooLongNameRecorded = engine.recordWinningSlip({
+      playerName: "A".repeat(41),
+      horseName: winner ?? "",
+      stakeGBP: 5,
+    });
+
+    expect(emptyNameRecorded).toBe(false);
+    expect(leadingSpaceRecorded).toBe(false);
+    expect(tooLongNameRecorded).toBe(false);
+    expect(engine.getSnapshot()).toEqual(beforeInvalidSettlement);
+  });
+
   it("returns snapshots that cannot mutate engine state by reference", () => {
     const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
     engine.createMeeting({ preset: "Short" });
