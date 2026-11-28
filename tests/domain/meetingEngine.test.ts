@@ -12,6 +12,14 @@ const createSequenceRandom = (...values: number[]): (() => number) => {
   };
 };
 
+const createSeededRandom = (seed: number): (() => number) => {
+  let current = seed >>> 0;
+  return () => {
+    current = (current * 1664525 + 1013904223) >>> 0;
+    return current / 4294967296;
+  };
+};
+
 const advanceMeetingToComplete = (
   engine: ReturnType<typeof createMeetingEngine>,
 ): void => {
@@ -585,5 +593,107 @@ describe("Meeting engine", () => {
     expect(wasRecorded).toBe(true);
 
     expect(engine.getSnapshot().lockedDecimalOddsByHorse).toEqual(lockedAtBettingClose);
+  });
+
+  it("records no more than one random race event per race", () => {
+    const engine = createMeetingEngine();
+    engine.createMeeting({ preset: "Short" });
+
+    advanceMeetingToComplete(engine);
+
+    const snapshot = engine.getSnapshot();
+    const eventRaceNumbers = snapshot.randomRaceEvents.map((event) => event.raceNumber);
+    const uniqueRaceNumbers = new Set(eventRaceNumbers);
+
+    expect(uniqueRaceNumbers.size).toBe(eventRaceNumbers.length);
+    expect(eventRaceNumbers.length).toBeLessThanOrEqual(snapshot.totalRaces);
+  });
+
+  it("defaults random race events to occasional occurrence without dominating core simulation quality", () => {
+    const random = createSeededRandom(42);
+    const engine = createMeetingEngine({ random });
+
+    let totalRaces = 0;
+    let totalEvents = 0;
+    let steadyShellWins = 0;
+
+    const dominantAttributes = {
+      speed: 10,
+      stamina: 10,
+      acceleration: 10,
+      agility: 10,
+      temperament: 10,
+      mudTolerance: 10,
+      finishingAbility: 10,
+    };
+
+    const weakAttributes = {
+      speed: 1,
+      stamina: 1,
+      acceleration: 1,
+      agility: 1,
+      temperament: 1,
+      mudTolerance: 1,
+      finishingAbility: 1,
+    };
+
+    for (let meeting = 0; meeting < 40; meeting += 1) {
+      engine.createMeeting({ preset: "Standard" });
+      let previousEventCount = 0;
+
+      while (engine.getSnapshot().lifecycle !== "Complete") {
+        const snapshot = engine.getSnapshot();
+
+        if (snapshot.racePhase === "Pre-race") {
+          engine.setHorseAttributes({
+            horseName: "Steady Shell",
+            attributes: dominantAttributes,
+          });
+          engine.setHorseAttributes({
+            horseName: "Rapid Trail",
+            attributes: weakAttributes,
+          });
+          engine.setHorseAttributes({
+            horseName: "Moon Glide",
+            attributes: weakAttributes,
+          });
+          engine.advancePhase();
+          continue;
+        }
+
+        if (snapshot.racePhase === "Auction") {
+          engine.recordStableAuctionOutcome({
+            winnerPlayerName: null,
+            winningBidGBP: null,
+            selectedHorseName: null,
+          });
+          engine.advancePhase();
+          continue;
+        }
+
+        if (snapshot.racePhase === "Result") {
+          totalRaces += 1;
+          if (snapshot.winningHorseName === "Steady Shell") {
+            steadyShellWins += 1;
+          }
+
+          const eventCount = snapshot.randomRaceEvents.length;
+          totalEvents += eventCount - previousEventCount;
+          previousEventCount = eventCount;
+
+          engine.advancePhase();
+          continue;
+        }
+
+        engine.advancePhase();
+      }
+    }
+
+    const eventRate = totalEvents / totalRaces;
+    const dominantWinRate = steadyShellWins / totalRaces;
+
+    expect(eventRate).toBeGreaterThanOrEqual(0.28);
+    expect(eventRate).toBeLessThanOrEqual(0.42);
+    expect(dominantWinRate).toBeGreaterThan(0.55);
   });
 });

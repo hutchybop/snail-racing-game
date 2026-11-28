@@ -84,6 +84,15 @@ export interface StableAuctionOutcome {
   enhancementAmount: number;
 }
 
+export type RandomRaceEventEffect = "surge" | "setback";
+
+export interface RandomRaceEvent {
+  raceNumber: number;
+  horseName: string;
+  effect: RandomRaceEventEffect;
+  modifier: number;
+}
+
 export interface WinningSlip {
   raceNumber: number;
   playerName: string;
@@ -107,6 +116,8 @@ export interface MeetingSnapshot {
   decimalOddsByHorse: Readonly<Record<string, number>>;
   lockedDecimalOddsByHorse: Readonly<Record<string, number>> | null;
   winningHorseName: string | null;
+  currentRandomRaceEvent: RandomRaceEvent | null;
+  randomRaceEvents: ReadonlyArray<RandomRaceEvent>;
   stableAuctionRaceNumbers: ReadonlyArray<number>;
   stableAuctionOutcomes: ReadonlyArray<StableAuctionOutcome>;
   winningSlips: ReadonlyArray<WinningSlip>;
@@ -139,6 +150,8 @@ const houseMargin = 0.08;
 const minDecimalOdds = 1.2;
 const maxDecimalOdds = 20;
 const randomVariationBound = 0.08;
+const randomRaceEventOccurrenceRate = 0.35;
+const randomRaceEventModifierAmount = 0.18;
 const maxPlayerNameLength = 40;
 
 const defaultCourseProfile: CourseProfile = {
@@ -460,22 +473,72 @@ const resolveTieBreakWinner = (
   }
 };
 
-const findWinningHorse = (
+const randomRaceEventByEffect: Readonly<Record<RandomRaceEventEffect, number>> = {
+  surge: randomRaceEventModifierAmount,
+  setback: -randomRaceEventModifierAmount,
+};
+
+const randomRaceEventEffects: ReadonlyArray<RandomRaceEventEffect> = [
+  "surge",
+  "setback",
+];
+
+const maybeCreateRandomRaceEventFromRolls = (
   snapshot: MeetingSnapshot,
-  random: () => number,
-): string | null => {
-  if (snapshot.horses.length === 0) {
+  randomRolls: ReadonlyArray<number>,
+): RandomRaceEvent | null => {
+  const occurrenceRoll = clamp(randomRolls[0] ?? 1, 0, 1);
+  const horseRoll = clamp(randomRolls[1] ?? occurrenceRoll, 0, 0.999999);
+  const effectRoll = clamp(randomRolls[2] ?? horseRoll, 0, 0.999999);
+
+  if (occurrenceRoll >= randomRaceEventOccurrenceRate || snapshot.horses.length === 0) {
     return null;
   }
 
-  const raceScores = snapshot.horses.map((horse) => {
+  const horseIndex = Math.floor(horseRoll * snapshot.horses.length);
+  const horseName = snapshot.horses[horseIndex]?.name ?? snapshot.horses[0]?.name;
+  if (!horseName) {
+    return null;
+  }
+
+  const effectIndex = Math.floor(effectRoll * randomRaceEventEffects.length);
+  const effect = randomRaceEventEffects[effectIndex] ?? randomRaceEventEffects[0] ?? "surge";
+
+  return {
+    raceNumber: snapshot.raceNumber,
+    horseName,
+    effect,
+    modifier: randomRaceEventByEffect[effect],
+  };
+};
+
+const findWinningHorse = (
+  snapshot: MeetingSnapshot,
+  random: () => number,
+): { winningHorseName: string | null; randomRaceEvent: RandomRaceEvent | null } => {
+  if (snapshot.horses.length === 0) {
+    return { winningHorseName: null, randomRaceEvent: null };
+  }
+
+  const randomRolls = snapshot.horses.map(() => clamp(random(), 0, 1));
+  const randomRaceEvent = maybeCreateRandomRaceEventFromRolls(snapshot, randomRolls);
+  const simulationModifierByHorse =
+    randomRaceEvent === null
+      ? snapshot.simulationModifierByHorse
+      : {
+          ...snapshot.simulationModifierByHorse,
+          [randomRaceEvent.horseName]:
+            (snapshot.simulationModifierByHorse[randomRaceEvent.horseName] ?? 0) +
+            randomRaceEvent.modifier,
+        };
+
+  const raceScores = snapshot.horses.map((horse, index) => {
     const preRandomScore = computePreRandomScore(
       horse,
       snapshot.courseProfile,
-      snapshot.simulationModifierByHorse,
+      simulationModifierByHorse,
     );
-    const randomVariation =
-      (clamp(random(), 0, 1) * 2 - 1) * randomVariationBound;
+    const randomVariation = ((randomRolls[index] ?? 0.5) * 2 - 1) * randomVariationBound;
     const raceScore = preRandomScore * (1 + randomVariation);
     return {
       horseName: horse.name,
@@ -489,10 +552,16 @@ const findWinningHorse = (
     .map((entry) => entry.horseName);
 
   if (topHorseNames.length === 1) {
-    return topHorseNames[0] ?? null;
+    return {
+      winningHorseName: topHorseNames[0] ?? null,
+      randomRaceEvent,
+    };
   }
 
-  return resolveTieBreakWinner(topHorseNames, random);
+  return {
+    winningHorseName: resolveTieBreakWinner(topHorseNames, random),
+    randomRaceEvent,
+  };
 };
 
 const createInitialSnapshot = (): MeetingSnapshot => {
@@ -518,6 +587,8 @@ const createInitialSnapshot = (): MeetingSnapshot => {
     decimalOddsByHorse,
     lockedDecimalOddsByHorse: null,
     winningHorseName: null,
+    currentRandomRaceEvent: null,
+    randomRaceEvents: [],
     stableAuctionRaceNumbers: [...stableAuctionRacesByPreset.Standard],
     stableAuctionOutcomes: [],
     winningSlips: [],
@@ -582,11 +653,16 @@ export const createMeetingEngine = (
       }
 
       if (snapshot.racePhase === "Running") {
-        const winningHorseName = findWinningHorse(snapshot, random);
+        const { winningHorseName, randomRaceEvent } = findWinningHorse(snapshot, random);
         snapshot = {
           ...snapshot,
           racePhase: "Result",
           winningHorseName,
+          currentRandomRaceEvent: randomRaceEvent,
+          randomRaceEvents:
+            randomRaceEvent === null
+              ? snapshot.randomRaceEvents
+              : [...snapshot.randomRaceEvents, randomRaceEvent],
         };
         return;
       }
@@ -621,6 +697,7 @@ export const createMeetingEngine = (
           decimalOddsByHorse: nextRaceSnapshot.decimalOddsByHorse,
           lockedDecimalOddsByHorse: null,
           winningHorseName: null,
+          currentRandomRaceEvent: null,
         };
         return;
       }
