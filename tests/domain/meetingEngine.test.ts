@@ -297,9 +297,15 @@ describe("Meeting engine", () => {
       horseName: winner ?? "",
       stakeGBP: Number.NEGATIVE_INFINITY,
     });
+    const nanStakeRecorded = engine.recordWinningSlip({
+      playerName: "Alex",
+      horseName: winner ?? "",
+      stakeGBP: Number.NaN,
+    });
 
     expect(infinityStakeRecorded).toBe(false);
     expect(negativeInfinityStakeRecorded).toBe(false);
+    expect(nanStakeRecorded).toBe(false);
     expect(engine.getSnapshot()).toEqual(beforeInvalidSettlement);
   });
 
@@ -324,6 +330,11 @@ describe("Meeting engine", () => {
       horseName: winner ?? "",
       stakeGBP: 5,
     });
+    const trailingSpaceRecorded = engine.recordWinningSlip({
+      playerName: "Alex ",
+      horseName: winner ?? "",
+      stakeGBP: 5,
+    });
     const tooLongNameRecorded = engine.recordWinningSlip({
       playerName: "A".repeat(41),
       horseName: winner ?? "",
@@ -332,8 +343,30 @@ describe("Meeting engine", () => {
 
     expect(emptyNameRecorded).toBe(false);
     expect(leadingSpaceRecorded).toBe(false);
+    expect(trailingSpaceRecorded).toBe(false);
     expect(tooLongNameRecorded).toBe(false);
     expect(engine.getSnapshot()).toEqual(beforeInvalidSettlement);
+  });
+
+  it("accepts winning-slip player identity at the 40-character v1 limit", () => {
+    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    engine.createMeeting({ preset: "Short" });
+    engine.advancePhase();
+    engine.advancePhase();
+    engine.advancePhase();
+
+    const winner = engine.getSnapshot().winningHorseName;
+    expect(winner).not.toBeNull();
+    const maxLengthName = "A".repeat(40);
+
+    const wasRecorded = engine.recordWinningSlip({
+      playerName: maxLengthName,
+      horseName: winner ?? "",
+      stakeGBP: 5,
+    });
+
+    expect(wasRecorded).toBe(true);
+    expect(engine.getSnapshot().winningSlips[0]?.playerName).toBe(maxLengthName);
   });
 
   it("returns snapshots that cannot mutate engine state by reference", () => {
