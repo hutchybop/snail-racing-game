@@ -15,6 +15,24 @@ A winning bet entry recorded after a race for payout calculation. All betting is
 ## Total paid out
 Per-player cumulative amount the app has calculated and paid out from winning slips. Used for informational end-of-meeting stats only. This is not net profit, bankroll, or the official game winner signal.
 
+## Horse attributes
+The visible per-horse stat set used in v1 simulation and pre-race cards: Speed, Stamina, Acceleration, Agility, Temperament, Mud tolerance, and Finishing ability. In v1 each attribute is an integer from 1 to 10.
+
+## Course profile
+The v1 race-condition categories used for suitability scoring: ground (firm/good/soft/heavy/muddy), distance profile (sprint/standard/endurance), and bend severity (low/medium/high).
+
+## Course suitability
+How well a horse's visible attributes match the current Course profile. It is an explicit simulation input and affects race scores.
+
+## Win probability
+The model-estimated chance that a horse wins the current race. Decimal odds are derived from this value before betting.
+
+## Locked odds
+The decimal odds snapshot fixed at betting close and used for settlement. Locked odds do not change after the post-betting Stable Auction.
+
+## Race score
+The per-race simulation score computed for each horse from weighted ability, Course suitability, active modifiers, and bounded randomness. Highest score wins, subject to tie-break rules.
+
 ## Host
 The person operating the shared screen and entering game data.
 

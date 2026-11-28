@@ -27,21 +27,21 @@ Build a family-friendly horse racing betting game where races are fully computer
 ## 4) Core race flow (v1)
 
 1. Generate race field and conditions.
-2. If this is an auction race:
+2. Calculate decimal odds from model win probabilities and open betting.
+3. Host closes betting; displayed odds are then locked for settlement and cannot change.
+4. If this is an auction race:
    - Host runs off-app bidding.
    - Host enters auction winner + winning bid.
    - Winner chooses any horse.
-   - App applies one random enhancement (+2 fixed).
-   - App recalculates odds.
-3. Betting opens.
-4. Race simulation runs (Phaser presents simulation output).
-5. Result is shown.
-6. Host records only winning slips for payout calculation.
+   - App applies one random enhancement (+2 fixed) to simulation inputs only.
+5. Race simulation runs (Phaser presents simulation output).
+6. Result is shown.
+7. Host records only winning slips for payout calculation.
 
 ## 5) Stable Auction rules (v1)
 
 - Name: **Stable Auction**
-- Timing: always before betting
+- Timing: always after betting closes and before race simulation
 - Winner count: exactly 1 winner
 - Meeting frequency: exactly 3 times per 10-race meeting
 - Internal schedule: races 3, 6, 9
@@ -53,11 +53,16 @@ Build a family-friendly horse racing betting game where races are fully computer
 
 - Currency: GBP (£)
 - Odds format: decimal only
+- Odds source: derived from model-estimated win probabilities (not random assignment)
+- Overround baseline: 8%
+- Decimal odds clamps: min 1.20, max 20.00
 - Bet type: win only
 - Multiple bets per player per race: allowed
 - Minimum bet: £1
 - Maximum bet: none enforced by app
 - Bankroll: managed by players with paper money (app does not enforce funds)
+- Odds lock: locked at betting close and used unchanged for settlement
+- Auction impact on odds: none after lock; post-betting auction affects simulation outcome only
 - Payout formula: `stake × decimal odds`
 - Rounding: nearest whole pound
 
@@ -72,9 +77,29 @@ Build a family-friendly horse racing betting game where races are fully computer
 ## 8) Simulation behavior constraints
 
 - Simulation drives outcomes; Phaser only visualizes outcomes
+- Winner is not selected by "lowest odds wins"; outcomes come from simulation race scores
+- Visible horse attributes are fixed at integer 1-10 values for:
+  - Speed
+  - Stamina
+  - Acceleration
+  - Agility
+  - Temperament
+  - Mud tolerance
+  - Finishing ability
+- Course profile categories for v1:
+  - Ground: firm / good / soft / heavy / muddy
+  - Distance profile: sprint / standard / endurance
+  - Bend severity: low / medium / high
+- v1 race score baseline uses:
+  - weighted base ability (0.70)
+  - course suitability adjustment (0.20)
+  - active modifiers such as auction/event effects (0.10)
+- Per-horse random variation is bounded to ±8% of pre-random race score
+- If race-score ties occur, tied horses use seeded 1-10 tie-break rolls and reroll until one unique highest roll remains
 - Random events are allowed but capped at max 1 per race
 - Default event occurrence target: ~35% of races
 - Events should add uncertainty without dominating horse ability
+- Meeting Engine simulation must support deterministic tests via injected seeded randomness
 
 ## 9) Pacing and configuration
 
@@ -85,15 +110,17 @@ Build a family-friendly horse racing betting game where races are fully computer
 ## 10) Build order
 
 1. Headless simulator + odds engine
-2. Auction integration into odds calculation
+2. Auction integration into post-betting simulation inputs
 3. Betting/payout calculator UI
 4. Phaser race presentation
 5. Final recap and stats
 
 ## 11) Acceptance checks for v1
 
-- Auction runs only before betting and only on 3/6/9
+- Auction runs only after betting close and before race simulation, and only on 3/6/9
 - App can calculate payouts from winning slips using decimal odds and GBP rounding
+- App locks settlement odds at betting close and does not mutate those odds after post-betting auction
+- App computes race outcomes by simulation model behavior rather than deterministic favorite-only selection
 - Mid-game does not expose cumulative leader
 - Events occur occasionally and never exceed 1 per race
 - Full 10-race meeting is playable on one shared screen with host operation

@@ -7,6 +7,8 @@
 
 This document captures the current draft design. It is a starting point for implementation and playtesting, not a final balancing specification. Values such as probabilities, attribute weights and event frequencies should be tuned through simulation.
 
+For v1 implementation, `docs/v1-spec.md` and GitHub Issue #1 are authoritative. If this draft conflicts with those sources, follow `docs/v1-spec.md` and treat this draft as exploratory.
+
 ---
 
 # 1. Game overview
@@ -322,7 +324,7 @@ Enhancements apply to the selected horse for that race only.
 
 The winning bidder pays their bid regardless of which enhancement they receive. This makes the auction a strategic gamble: a player might pay to improve speed but receive a stamina enhancement instead.
 
-Enhancements must be included in the horse's performance calculation and reflected in the odds **before betting opens**. Once betting closes, odds must not change.
+For v1, enhancements are applied after betting closes and before race simulation. Locked bettor odds do not change after betting close.
 
 The auction should add strategy without allowing money alone to guarantee the best horse. Enhancement strength and frequency need careful balancing.
 
@@ -377,7 +379,7 @@ Odds are calculated automatically using:
 - Ground conditions.
 - Running style.
 - Hidden characteristics, where relevant to the probability model.
-- Any enhancements.
+- Post-betting enhancements affect simulation outcomes, not locked bettor odds.
 
 The app estimates each horse's probability of winning and converts that into betting odds.
 
@@ -411,7 +413,7 @@ The odds should be calculated from the horse statistics rather than assigned ran
 
 The minimum and maximum stakes are provisional and should be playtested against the £100 starting bankroll.
 
-Odds are fixed before betting opens. Any auction enhancement must be applied before odds are calculated and betting begins. Once betting closes, odds cannot change.
+For v1, odds are locked at betting close. Any post-betting Stable Auction enhancement affects simulation only and does not mutate locked settlement odds.
 
 A winning bet pays according to the displayed odds. The exact payout convention (stake returned plus winnings, or total return) must be made clear in the interface.
 
