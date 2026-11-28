@@ -275,4 +275,56 @@ describe("Meeting engine", () => {
     expect(engine.getSnapshot().winningSlips).toHaveLength(1);
     expect(engine.getSnapshot().winningSlips[0]?.horseName).toBe(winner);
   });
+
+  it("returns snapshots that cannot mutate engine state by reference", () => {
+    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5, 0.5) });
+    engine.createMeeting({ preset: "Short" });
+
+    const snapshotBefore = engine.getSnapshot();
+    const speedBefore = snapshotBefore.horses[0]?.attributes.speed;
+    const oddsBefore = snapshotBefore.decimalOddsByHorse["Steady Shell"];
+    const horseToMutate = (snapshotBefore.horses as unknown as Array<{
+      attributes: { speed: number };
+    }>)[0];
+    expect(horseToMutate).toBeDefined();
+    horseToMutate!.attributes.speed = 1;
+    (
+      snapshotBefore.decimalOddsByHorse as unknown as Record<string, number>
+    )["Steady Shell"] = 999;
+    (
+      snapshotBefore.simulationModifierByHorse as unknown as Record<string, number>
+    )["Steady Shell"] = 99;
+
+    const snapshotAfterExternalMutation = engine.getSnapshot();
+    expect(snapshotAfterExternalMutation.horses[0]?.attributes.speed).toBe(speedBefore);
+    expect(snapshotAfterExternalMutation.decimalOddsByHorse["Steady Shell"]).toBe(
+      oddsBefore,
+    );
+    expect(snapshotAfterExternalMutation.simulationModifierByHorse["Steady Shell"]).toBe(
+      0,
+    );
+
+    engine.advancePhase();
+    engine.advancePhase();
+    engine.advancePhase();
+    const winner = engine.getSnapshot().winningHorseName;
+    expect(winner).not.toBeNull();
+    engine.recordWinningSlip({
+      playerName: "Alex",
+      horseName: winner ?? "",
+      stakeGBP: 10,
+    });
+
+    const snapshotWithSlip = engine.getSnapshot();
+    const winningSlipToMutate = (
+      snapshotWithSlip.winningSlips as unknown as Array<{ playerName: string }>
+    )[0];
+    expect(winningSlipToMutate).toBeDefined();
+    winningSlipToMutate!.playerName = "Tampered";
+    (snapshotWithSlip.totalPaidOutByPlayer as unknown as Record<string, number>).Alex = -1;
+
+    const snapshotAfterSlipMutation = engine.getSnapshot();
+    expect(snapshotAfterSlipMutation.winningSlips[0]?.playerName).toBe("Alex");
+    expect(snapshotAfterSlipMutation.totalPaidOutByPlayer["Alex"]).toBeGreaterThan(0);
+  });
 });

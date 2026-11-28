@@ -453,6 +453,9 @@ const createInitialSnapshot = (): MeetingSnapshot => {
   };
 };
 
+const cloneSnapshot = (snapshot: MeetingSnapshot): MeetingSnapshot =>
+  structuredClone(snapshot);
+
 export const createMeetingEngine = (
   options: CreateMeetingEngineOptions = {},
 ): MeetingEngine => {
@@ -640,6 +643,6 @@ export const createMeetingEngine = (
 
       return true;
     },
-    getSnapshot: () => snapshot,
+    getSnapshot: () => cloneSnapshot(snapshot),
   };
 };
