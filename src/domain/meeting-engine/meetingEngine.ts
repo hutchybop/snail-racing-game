@@ -4,6 +4,7 @@ export interface MeetingEngine {
   setHorseAttributes(input: SetHorseAttributesInput): void;
   setCourseProfile(input: CourseProfile): void;
   setSimulationModifier(input: SetSimulationModifierInput): void;
+  recordStableAuctionOutcome(input: RecordStableAuctionOutcomeInput): boolean;
   recordWinningSlip(input: RecordWinningSlipInput): boolean;
   getSnapshot(): MeetingSnapshot;
 }
@@ -17,8 +18,15 @@ export interface CreateMeetingEngineOptions {
 }
 
 export type MeetingLengthPreset = "Short" | "Standard" | "Long";
-export type RacePhase = "Pre-race" | "Betting" | "Running" | "Result" | "Complete";
+export type RacePhase =
+  | "Pre-race"
+  | "Betting"
+  | "Auction"
+  | "Running"
+  | "Result"
+  | "Complete";
 export type MeetingLifecycle = "Not started" | "In progress" | "Complete";
+export type HorseAttributeName = keyof HorseAttributes;
 
 export interface HorseAttributes {
   speed: number;
@@ -61,6 +69,21 @@ export interface RecordWinningSlipInput {
   stakeGBP: number;
 }
 
+export interface RecordStableAuctionOutcomeInput {
+  winnerPlayerName: string | null;
+  winningBidGBP: number | null;
+  selectedHorseName: string | null;
+}
+
+export interface StableAuctionOutcome {
+  raceNumber: number;
+  winnerPlayerName: string | null;
+  winningBidGBP: number | null;
+  selectedHorseName: string | null;
+  enhancedAttribute: HorseAttributeName | null;
+  enhancementAmount: number;
+}
+
 export interface WinningSlip {
   raceNumber: number;
   playerName: string;
@@ -84,6 +107,8 @@ export interface MeetingSnapshot {
   decimalOddsByHorse: Readonly<Record<string, number>>;
   lockedDecimalOddsByHorse: Readonly<Record<string, number>> | null;
   winningHorseName: string | null;
+  stableAuctionRaceNumbers: ReadonlyArray<number>;
+  stableAuctionOutcomes: ReadonlyArray<StableAuctionOutcome>;
   winningSlips: ReadonlyArray<WinningSlip>;
   totalPaidOutByPlayer: Readonly<Record<string, number>>;
 }
@@ -94,9 +119,17 @@ const racesByPreset: Record<MeetingLengthPreset, number> = {
   Long: 14,
 };
 
+const stableAuctionRacesByPreset: Readonly<Record<MeetingLengthPreset, ReadonlyArray<number>>> =
+  {
+    Short: [2, 4],
+    Standard: [3, 6, 9],
+    Long: [2, 5, 7, 10, 13],
+  };
+
 const raceFlow: ReadonlyArray<Exclude<RacePhase, "Complete">> = [
   "Pre-race",
   "Betting",
+  "Auction",
   "Running",
   "Result",
 ];
@@ -183,6 +216,9 @@ const areValidAttributes = (attributes: HorseAttributes): boolean =>
 
 const isValidWinningSlipStake = (stakeGBP: number): boolean =>
   Number.isFinite(stakeGBP) && stakeGBP >= 1;
+
+const isValidAuctionBid = (bidGBP: number): boolean =>
+  Number.isFinite(bidGBP) && bidGBP >= 1;
 
 const isValidWinningSlipPlayerName = (playerName: string): boolean => {
   const trimmedName = playerName.trim();
@@ -379,6 +415,27 @@ const recomputePreBettingModel = (snapshot: MeetingSnapshot): MeetingSnapshot =>
 const rollOneToTen = (random: () => number): number =>
   Math.floor(clamp(random(), 0, 0.999999) * 10) + 1;
 
+const auctionEnhancementAttributes: ReadonlyArray<HorseAttributeName> = [
+  "speed",
+  "stamina",
+  "acceleration",
+  "agility",
+  "temperament",
+  "mudTolerance",
+  "finishingAbility",
+];
+
+const randomAuctionEnhancementAttribute = (
+  random: () => number,
+): HorseAttributeName => {
+  const index = Math.floor(
+    clamp(random(), 0, 0.999999) * auctionEnhancementAttributes.length,
+  );
+  return (
+    auctionEnhancementAttributes[index] ?? auctionEnhancementAttributes[0] ?? "speed"
+  );
+};
+
 const resolveTieBreakWinner = (
   tiedHorseNames: ReadonlyArray<string>,
   random: () => number,
@@ -461,6 +518,8 @@ const createInitialSnapshot = (): MeetingSnapshot => {
     decimalOddsByHorse,
     lockedDecimalOddsByHorse: null,
     winningHorseName: null,
+    stableAuctionRaceNumbers: [...stableAuctionRacesByPreset.Standard],
+    stableAuctionOutcomes: [],
     winningSlips: [],
     totalPaidOutByPlayer: {},
   };
@@ -481,6 +540,7 @@ export const createMeetingEngine = (
         ...createInitialSnapshot(),
         meetingLengthPreset: preset,
         totalRaces: racesByPreset[preset],
+        stableAuctionRaceNumbers: [...stableAuctionRacesByPreset[preset]],
         raceNumber: 1,
         lifecycle: "In progress",
       };
@@ -495,10 +555,28 @@ export const createMeetingEngine = (
       }
 
       if (snapshot.racePhase === "Betting") {
+        const shouldRunStableAuction = snapshot.stableAuctionRaceNumbers.includes(
+          snapshot.raceNumber,
+        );
+        snapshot = {
+          ...snapshot,
+          racePhase: shouldRunStableAuction ? "Auction" : "Running",
+          lockedDecimalOddsByHorse: { ...snapshot.decimalOddsByHorse },
+        };
+        return;
+      }
+
+      if (snapshot.racePhase === "Auction") {
+        const hasRecordedAuctionOutcomeForRace = snapshot.stableAuctionOutcomes.some(
+          (outcome) => outcome.raceNumber === snapshot.raceNumber,
+        );
+        if (!hasRecordedAuctionOutcomeForRace) {
+          return;
+        }
+
         snapshot = {
           ...snapshot,
           racePhase: "Running",
-          lockedDecimalOddsByHorse: { ...snapshot.decimalOddsByHorse },
         };
         return;
       }
@@ -613,6 +691,89 @@ export const createMeetingEngine = (
           [horseName]: clamp(modifier, -1, 1),
         },
       };
+    },
+    recordStableAuctionOutcome: ({
+      winnerPlayerName,
+      winningBidGBP,
+      selectedHorseName,
+    }) => {
+      const canRecordOutcome =
+        snapshot.lifecycle === "In progress" &&
+        snapshot.racePhase === "Auction" &&
+        snapshot.stableAuctionRaceNumbers.includes(snapshot.raceNumber) &&
+        !snapshot.stableAuctionOutcomes.some(
+          (outcome) => outcome.raceNumber === snapshot.raceNumber,
+        );
+      if (!canRecordOutcome) {
+        return false;
+      }
+
+      const allNullOutcome =
+        winnerPlayerName === null &&
+        winningBidGBP === null &&
+        selectedHorseName === null;
+
+      if (allNullOutcome) {
+        snapshot = {
+          ...snapshot,
+          stableAuctionOutcomes: [
+            ...snapshot.stableAuctionOutcomes,
+            {
+              raceNumber: snapshot.raceNumber,
+              winnerPlayerName: null,
+              winningBidGBP: null,
+              selectedHorseName: null,
+              enhancedAttribute: null,
+              enhancementAmount: 0,
+            },
+          ],
+        };
+        return true;
+      }
+
+      const hasCompleteWinnerOutcome =
+        winnerPlayerName !== null &&
+        winningBidGBP !== null &&
+        selectedHorseName !== null &&
+        isValidWinningSlipPlayerName(winnerPlayerName) &&
+        isValidAuctionBid(winningBidGBP) &&
+        snapshot.horses.some((horse) => horse.name === selectedHorseName);
+      if (!hasCompleteWinnerOutcome) {
+        return false;
+      }
+
+      const enhancedAttribute = randomAuctionEnhancementAttribute(random);
+      const enhancementAmount = 2;
+      snapshot = {
+        ...snapshot,
+        horses: snapshot.horses.map((horse) =>
+          horse.name === selectedHorseName
+            ? {
+                ...horse,
+                attributes: {
+                  ...horse.attributes,
+                  [enhancedAttribute]: clamp(
+                    horse.attributes[enhancedAttribute] + enhancementAmount,
+                    1,
+                    10,
+                  ),
+                },
+              }
+            : horse,
+        ),
+        stableAuctionOutcomes: [
+          ...snapshot.stableAuctionOutcomes,
+          {
+            raceNumber: snapshot.raceNumber,
+            winnerPlayerName,
+            winningBidGBP,
+            selectedHorseName,
+            enhancedAttribute,
+            enhancementAmount,
+          },
+        ],
+      };
+      return true;
     },
     recordWinningSlip: ({ playerName, horseName, stakeGBP }) => {
       const winningHorseName = snapshot.winningHorseName;

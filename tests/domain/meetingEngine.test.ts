@@ -12,6 +12,29 @@ const createSequenceRandom = (...values: number[]): (() => number) => {
   };
 };
 
+const advanceMeetingToComplete = (
+  engine: ReturnType<typeof createMeetingEngine>,
+): void => {
+  for (let i = 0; i < 200; i += 1) {
+    const snapshot = engine.getSnapshot();
+    if (snapshot.lifecycle === "Complete") {
+      return;
+    }
+
+    if (snapshot.racePhase === "Auction") {
+      engine.recordStableAuctionOutcome({
+        winnerPlayerName: null,
+        winningBidGBP: null,
+        selectedHorseName: null,
+      });
+    }
+
+    engine.advancePhase();
+  }
+
+  throw new Error("Meeting did not complete within guard limit");
+};
+
 describe("Meeting engine", () => {
   it("creates a Meeting with the selected preset", () => {
     const engine = createMeetingEngine();
@@ -53,9 +76,7 @@ describe("Meeting engine", () => {
     expect(engine.getSnapshot().raceNumber).toBe(2);
     expect(engine.getSnapshot().racePhase).toBe("Pre-race");
 
-    for (let i = 0; i < (6 - 1) * 4; i += 1) {
-      engine.advancePhase();
-    }
+    advanceMeetingToComplete(engine);
 
     expect(engine.getSnapshot()).toMatchObject({
       raceNumber: 6,
@@ -434,5 +455,135 @@ describe("Meeting engine", () => {
     const snapshotAfterSlipMutation = engine.getSnapshot();
     expect(snapshotAfterSlipMutation.winningSlips[0]?.playerName).toBe("Alex");
     expect(snapshotAfterSlipMutation.totalPaidOutByPlayer["Alex"]).toBeGreaterThan(0);
+  });
+
+  it("runs Stable Auction only on scheduled races for the selected Meeting length", () => {
+    const engine = createMeetingEngine();
+    engine.createMeeting({ preset: "Short" });
+
+    expect(engine.getSnapshot().raceNumber).toBe(1);
+    engine.advancePhase();
+    engine.advancePhase();
+    expect(engine.getSnapshot().racePhase).toBe("Running");
+
+    engine.advancePhase();
+    engine.advancePhase();
+    expect(engine.getSnapshot().raceNumber).toBe(2);
+
+    engine.advancePhase();
+    engine.advancePhase();
+    expect(engine.getSnapshot().racePhase).toBe("Auction");
+    expect(engine.getSnapshot().lockedDecimalOddsByHorse).not.toBeNull();
+  });
+
+  it("requires host-recorded Stable Auction outcome before progressing to running on auction races", () => {
+    const engine = createMeetingEngine();
+    engine.createMeeting({ preset: "Short" });
+
+    for (let i = 0; i < 6; i += 1) {
+      engine.advancePhase();
+    }
+    expect(engine.getSnapshot().racePhase).toBe("Auction");
+
+    engine.advancePhase();
+    expect(engine.getSnapshot().racePhase).toBe("Auction");
+
+    const wasRecorded = engine.recordStableAuctionOutcome({
+      winnerPlayerName: null,
+      winningBidGBP: null,
+      selectedHorseName: null,
+    });
+    expect(wasRecorded).toBe(true);
+
+    engine.advancePhase();
+    expect(engine.getSnapshot().racePhase).toBe("Running");
+    expect(engine.getSnapshot().stableAuctionOutcomes).toMatchObject([
+      {
+        raceNumber: 2,
+        winnerPlayerName: null,
+        winningBidGBP: null,
+        selectedHorseName: null,
+        enhancedAttribute: null,
+        enhancementAmount: 0,
+      },
+    ]);
+  });
+
+  it("applies exactly one random +2 enhancement when there is a Stable Auction winner", () => {
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.2),
+    });
+    engine.createMeeting({ preset: "Short" });
+
+    for (let i = 0; i < 6; i += 1) {
+      engine.advancePhase();
+    }
+    expect(engine.getSnapshot().racePhase).toBe("Auction");
+
+    const before = engine.getSnapshot();
+    const selectedHorseName = "Steady Shell";
+    const selectedHorseBefore = before.horses.find(
+      (horse) => horse.name === selectedHorseName,
+    );
+    expect(selectedHorseBefore).toBeDefined();
+
+    const firstRecord = engine.recordStableAuctionOutcome({
+      winnerPlayerName: "Alex",
+      winningBidGBP: 12,
+      selectedHorseName,
+    });
+    const secondRecord = engine.recordStableAuctionOutcome({
+      winnerPlayerName: "Sam",
+      winningBidGBP: 15,
+      selectedHorseName: "Rapid Trail",
+    });
+
+    const after = engine.getSnapshot();
+    const outcome = after.stableAuctionOutcomes[0];
+    const selectedHorseAfter = after.horses.find((horse) => horse.name === selectedHorseName);
+
+    expect(firstRecord).toBe(true);
+    expect(secondRecord).toBe(false);
+    expect(outcome?.enhancedAttribute).toBeDefined();
+    const enhancedAttribute = outcome?.enhancedAttribute;
+    if (enhancedAttribute) {
+      expect(selectedHorseAfter?.attributes[enhancedAttribute]).toBe(
+        Math.min(
+          10,
+          Math.max(1, (selectedHorseBefore?.attributes[enhancedAttribute] ?? 0) + 2),
+        ),
+      );
+    }
+    expect(after.stableAuctionOutcomes).toMatchObject([
+      {
+        raceNumber: 2,
+        winnerPlayerName: "Alex",
+        winningBidGBP: 12,
+        selectedHorseName: "Steady Shell",
+        enhancementAmount: 2,
+      },
+    ]);
+  });
+
+  it("does not mutate locked settlement odds after post-betting Stable Auction effects", () => {
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0),
+    });
+    engine.createMeeting({ preset: "Short" });
+
+    for (let i = 0; i < 6; i += 1) {
+      engine.advancePhase();
+    }
+    const lockedAtBettingClose = engine.getSnapshot().lockedDecimalOddsByHorse;
+    expect(lockedAtBettingClose).not.toBeNull();
+
+    const wasRecorded = engine.recordStableAuctionOutcome({
+      winnerPlayerName: "Alex",
+      winningBidGBP: 10,
+      selectedHorseName: "Steady Shell",
+    });
+    expect(wasRecorded).toBe(true);
+
+    expect(engine.getSnapshot().lockedDecimalOddsByHorse).toEqual(lockedAtBettingClose);
   });
 });
