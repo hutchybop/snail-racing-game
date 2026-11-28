@@ -154,6 +154,26 @@ describe("Meeting engine", () => {
     );
   });
 
+  it("rejects simulation modifiers before running phase", () => {
+    const engine = createMeetingEngine();
+    engine.createMeeting({ preset: "Short" });
+
+    const preRaceSnapshot = engine.getSnapshot();
+    const preRaceOdds = preRaceSnapshot.decimalOddsByHorse["Steady Shell"];
+    engine.setSimulationModifier({ horseName: "Steady Shell", modifier: 1 });
+    const afterPreRaceAttempt = engine.getSnapshot();
+    expect(afterPreRaceAttempt.simulationModifierByHorse["Steady Shell"]).toBe(0);
+    expect(afterPreRaceAttempt.decimalOddsByHorse["Steady Shell"]).toBe(preRaceOdds);
+
+    engine.advancePhase();
+    const bettingSnapshot = engine.getSnapshot();
+    const bettingOdds = bettingSnapshot.decimalOddsByHorse["Steady Shell"];
+    engine.setSimulationModifier({ horseName: "Steady Shell", modifier: -1 });
+    const afterBettingAttempt = engine.getSnapshot();
+    expect(afterBettingAttempt.simulationModifierByHorse["Steady Shell"]).toBe(0);
+    expect(afterBettingAttempt.decimalOddsByHorse["Steady Shell"]).toBe(bettingOdds);
+  });
+
   it("rerolls tie-break rolls until one unique highest roll is produced", () => {
     const engine = createMeetingEngine({
       random: createSequenceRandom(

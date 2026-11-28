@@ -580,8 +580,7 @@ export const createMeetingEngine = (
     setSimulationModifier: ({ horseName, modifier }) => {
       const canSetModifier =
         snapshot.lifecycle === "In progress" &&
-        snapshot.racePhase !== "Result" &&
-        snapshot.racePhase !== "Complete";
+        snapshot.racePhase === "Running";
 
       if (!canSetModifier) {
         return;
@@ -591,20 +590,13 @@ export const createMeetingEngine = (
         return;
       }
 
-      const nextSnapshot: MeetingSnapshot = {
+      snapshot = {
         ...snapshot,
         simulationModifierByHorse: {
           ...snapshot.simulationModifierByHorse,
           [horseName]: clamp(modifier, -1, 1),
         },
       };
-
-      if (snapshot.racePhase === "Pre-race" || snapshot.racePhase === "Betting") {
-        snapshot = recomputePreBettingModel(nextSnapshot);
-        return;
-      }
-
-      snapshot = nextSnapshot;
     },
     recordWinningSlip: ({ playerName, horseName, stakeGBP }) => {
       const winningHorseName = snapshot.winningHorseName;
