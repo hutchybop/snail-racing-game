@@ -1,7 +1,7 @@
 export interface MeetingEngine {
   createMeeting(input: CreateMeetingInput): void;
   advancePhase(): void;
-  setHorseAttributes(input: SetHorseAttributesInput): void;
+  setSnailAttributes(input: SetSnailAttributesInput): void;
   setCourseProfile(input: CourseProfile): void;
   setSimulationModifier(input: SetSimulationModifierInput): void;
   recordStableAuctionOutcome(input: RecordStableAuctionOutcomeInput): boolean;
@@ -19,16 +19,11 @@ export interface CreateMeetingEngineOptions {
 
 export type MeetingLengthPreset = "Short" | "Standard" | "Long";
 export type RacePhase =
-  | "Pre-race"
-  | "Betting"
-  | "Auction"
-  | "Running"
-  | "Result"
-  | "Complete";
+  "Pre-race" | "Betting" | "Auction" | "Running" | "Result" | "Complete";
 export type MeetingLifecycle = "Not started" | "In progress" | "Complete";
-export type HorseAttributeName = keyof HorseAttributes;
+export type SnailAttributeName = keyof SnailAttributes;
 
-export interface HorseAttributes {
+export interface SnailAttributes {
   speed: number;
   stamina: number;
   acceleration: number;
@@ -38,9 +33,9 @@ export interface HorseAttributes {
   finishingAbility: number;
 }
 
-export interface Horse {
+export interface Snail {
   name: string;
-  attributes: HorseAttributes;
+  attributes: SnailAttributes;
 }
 
 export type GroundCondition = "firm" | "good" | "soft" | "heavy" | "muddy";
@@ -53,34 +48,34 @@ export interface CourseProfile {
   bendSeverity: BendSeverity;
 }
 
-export interface SetHorseAttributesInput {
-  horseName: string;
-  attributes: HorseAttributes;
+export interface SetSnailAttributesInput {
+  snailName: string;
+  attributes: SnailAttributes;
 }
 
 export interface SetSimulationModifierInput {
-  horseName: string;
+  snailName: string;
   modifier: number;
 }
 
 export interface RecordWinningSlipInput {
   playerName: string;
-  horseName: string;
+  snailName: string;
   stakeGBP: number;
 }
 
 export interface RecordStableAuctionOutcomeInput {
   winnerPlayerName: string | null;
   winningBidGBP: number | null;
-  selectedHorseName: string | null;
+  selectedSnailName: string | null;
 }
 
 export interface StableAuctionOutcome {
   raceNumber: number;
   winnerPlayerName: string | null;
   winningBidGBP: number | null;
-  selectedHorseName: string | null;
-  enhancedAttribute: HorseAttributeName | null;
+  selectedSnailName: string | null;
+  enhancedAttribute: SnailAttributeName | null;
   enhancementAmount: number;
 }
 
@@ -88,7 +83,7 @@ export type RandomRaceEventEffect = "surge" | "setback";
 
 export interface RandomRaceEvent {
   raceNumber: number;
-  horseName: string;
+  snailName: string;
   effect: RandomRaceEventEffect;
   modifier: number;
 }
@@ -96,7 +91,7 @@ export interface RandomRaceEvent {
 export interface WinningSlip {
   raceNumber: number;
   playerName: string;
-  horseName: string;
+  snailName: string;
   stakeGBP: number;
   decimalOdds: number;
   payoutGBP: number;
@@ -109,13 +104,13 @@ export interface MeetingSnapshot {
   raceNumber: number;
   racePhase: RacePhase;
   lifecycle: MeetingLifecycle;
-  horses: ReadonlyArray<Horse>;
+  snails: ReadonlyArray<Snail>;
   courseProfile: CourseProfile;
-  simulationModifierByHorse: Readonly<Record<string, number>>;
-  estimatedWinProbabilityByHorse: Readonly<Record<string, number>>;
-  decimalOddsByHorse: Readonly<Record<string, number>>;
-  lockedDecimalOddsByHorse: Readonly<Record<string, number>> | null;
-  winningHorseName: string | null;
+  simulationModifierBySnail: Readonly<Record<string, number>>;
+  estimatedWinProbabilityBySnail: Readonly<Record<string, number>>;
+  decimalOddsBySnail: Readonly<Record<string, number>>;
+  lockedDecimalOddsBySnail: Readonly<Record<string, number>> | null;
+  winningSnailName: string | null;
   currentRandomRaceEvent: RandomRaceEvent | null;
   randomRaceEvents: ReadonlyArray<RandomRaceEvent>;
   stableAuctionRaceNumbers: ReadonlyArray<number>;
@@ -130,12 +125,13 @@ const racesByPreset: Record<MeetingLengthPreset, number> = {
   Long: 14,
 };
 
-const stableAuctionRacesByPreset: Readonly<Record<MeetingLengthPreset, ReadonlyArray<number>>> =
-  {
-    Short: [2, 4],
-    Standard: [3, 6, 9],
-    Long: [2, 5, 7, 10, 13],
-  };
+const stableAuctionRacesByPreset: Readonly<
+  Record<MeetingLengthPreset, ReadonlyArray<number>>
+> = {
+  Short: [2, 4],
+  Standard: [3, 6, 9],
+  Long: [2, 5, 7, 10, 13],
+};
 
 const raceFlow: ReadonlyArray<Exclude<RacePhase, "Complete">> = [
   "Pre-race",
@@ -160,7 +156,7 @@ const defaultCourseProfile: CourseProfile = {
   bendSeverity: "medium",
 };
 
-const defaultHorses: ReadonlyArray<Horse> = [
+const defaultSnails: ReadonlyArray<Snail> = [
   {
     name: "Steady Shell",
     attributes: {
@@ -199,10 +195,10 @@ const defaultHorses: ReadonlyArray<Horse> = [
   },
 ];
 
-const cloneHorses = (): Array<Horse> =>
-  defaultHorses.map((horse) => ({
-    name: horse.name,
-    attributes: { ...horse.attributes },
+const cloneSnails = (): Array<Snail> =>
+  defaultSnails.map((snail) => ({
+    name: snail.name,
+    attributes: { ...snail.attributes },
   }));
 
 const clamp = (value: number, minimum: number, maximum: number): number =>
@@ -218,7 +214,7 @@ const asUnit = (value: number): number => clamp(value, 1, 10) / 10;
 const isValidAttributeValue = (value: number): boolean =>
   Number.isInteger(value) && value >= 1 && value <= 10;
 
-const areValidAttributes = (attributes: HorseAttributes): boolean =>
+const areValidAttributes = (attributes: SnailAttributes): boolean =>
   isValidAttributeValue(attributes.speed) &&
   isValidAttributeValue(attributes.stamina) &&
   isValidAttributeValue(attributes.acceleration) &&
@@ -242,7 +238,7 @@ const isValidWinningSlipPlayerName = (playerName: string): boolean => {
   );
 };
 
-const computeBaseAbility = (attributes: HorseAttributes): number =>
+const computeBaseAbility = (attributes: SnailAttributes): number =>
   asUnit(attributes.speed) * 0.2 +
   asUnit(attributes.stamina) * 0.2 +
   asUnit(attributes.acceleration) * 0.15 +
@@ -252,7 +248,7 @@ const computeBaseAbility = (attributes: HorseAttributes): number =>
   asUnit(attributes.finishingAbility) * 0.1;
 
 const computeGroundSuitability = (
-  attributes: HorseAttributes,
+  attributes: SnailAttributes,
   ground: GroundCondition,
 ): number => {
   if (ground === "firm") {
@@ -295,7 +291,7 @@ const computeGroundSuitability = (
 };
 
 const computeDistanceSuitability = (
-  attributes: HorseAttributes,
+  attributes: SnailAttributes,
   distanceProfile: DistanceProfile,
 ): number => {
   if (distanceProfile === "sprint") {
@@ -323,7 +319,7 @@ const computeDistanceSuitability = (
 };
 
 const computeBendSuitability = (
-  attributes: HorseAttributes,
+  attributes: SnailAttributes,
   bendSeverity: BendSeverity,
 ): number => {
   if (bendSeverity === "low") {
@@ -346,7 +342,7 @@ const computeBendSuitability = (
 };
 
 const computeCourseSuitability = (
-  attributes: HorseAttributes,
+  attributes: SnailAttributes,
   courseProfile: CourseProfile,
 ): number =>
   average([
@@ -356,13 +352,20 @@ const computeCourseSuitability = (
   ]);
 
 const computePreRandomScore = (
-  horse: Horse,
+  snail: Snail,
   courseProfile: CourseProfile,
-  simulationModifierByHorse: Readonly<Record<string, number>>,
+  simulationModifierBySnail: Readonly<Record<string, number>>,
 ): number => {
-  const baseAbility = computeBaseAbility(horse.attributes);
-  const courseSuitability = computeCourseSuitability(horse.attributes, courseProfile);
-  const activeModifier = clamp(simulationModifierByHorse[horse.name] ?? 0, -1, 1);
+  const baseAbility = computeBaseAbility(snail.attributes);
+  const courseSuitability = computeCourseSuitability(
+    snail.attributes,
+    courseProfile,
+  );
+  const activeModifier = clamp(
+    simulationModifierBySnail[snail.name] ?? 0,
+    -1,
+    1,
+  );
 
   const score =
     baseAbility * 0.7 + courseSuitability * 0.2 + activeModifier * 0.1;
@@ -370,65 +373,72 @@ const computePreRandomScore = (
 };
 
 const deriveProbabilitiesAndOdds = (
-  horses: ReadonlyArray<Horse>,
+  snails: ReadonlyArray<Snail>,
   courseProfile: CourseProfile,
-  simulationModifierByHorse: Readonly<Record<string, number>>,
+  simulationModifierBySnail: Readonly<Record<string, number>>,
 ): {
-  estimatedWinProbabilityByHorse: Record<string, number>;
-  decimalOddsByHorse: Record<string, number>;
+  estimatedWinProbabilityBySnail: Record<string, number>;
+  decimalOddsBySnail: Record<string, number>;
 } => {
-  const preRandomScores = horses.map((horse) =>
-    computePreRandomScore(horse, courseProfile, simulationModifierByHorse),
+  const preRandomScores = snails.map((snail) =>
+    computePreRandomScore(snail, courseProfile, simulationModifierBySnail),
   );
   const totalScore = preRandomScores.reduce((sum, score) => sum + score, 0);
 
-  const estimatedWinProbabilityByHorse: Record<string, number> = {};
-  const decimalOddsByHorse: Record<string, number> = {};
+  const estimatedWinProbabilityBySnail: Record<string, number> = {};
+  const decimalOddsBySnail: Record<string, number> = {};
 
-  for (let i = 0; i < horses.length; i += 1) {
-    const horse = horses[i];
-    if (!horse) {
+  for (let i = 0; i < snails.length; i += 1) {
+    const snail = snails[i];
+    if (!snail) {
       continue;
     }
 
     const probability = (preRandomScores[i] ?? 0.01) / totalScore;
-    const probabilityWithMargin = clamp(probability * (1 + houseMargin), 0.0001, 0.9999);
+    const probabilityWithMargin = clamp(
+      probability * (1 + houseMargin),
+      0.0001,
+      0.9999,
+    );
     const decimalOdds = clamp(
       toTwoDecimals(1 / probabilityWithMargin),
       minDecimalOdds,
       maxDecimalOdds,
     );
 
-    estimatedWinProbabilityByHorse[horse.name] = probability;
-    decimalOddsByHorse[horse.name] = decimalOdds;
+    estimatedWinProbabilityBySnail[snail.name] = probability;
+    decimalOddsBySnail[snail.name] = decimalOdds;
   }
 
-  return { estimatedWinProbabilityByHorse, decimalOddsByHorse };
+  return { estimatedWinProbabilityBySnail, decimalOddsBySnail };
 };
 
-const initialSimulationModifierByHorse = (
-  horses: ReadonlyArray<Horse>,
+const initialSimulationModifierBySnail = (
+  snails: ReadonlyArray<Snail>,
 ): Record<string, number> =>
-  Object.fromEntries(horses.map((horse) => [horse.name, 0]));
+  Object.fromEntries(snails.map((snail) => [snail.name, 0]));
 
-const recomputePreBettingModel = (snapshot: MeetingSnapshot): MeetingSnapshot => {
-  const { estimatedWinProbabilityByHorse, decimalOddsByHorse } = deriveProbabilitiesAndOdds(
-    snapshot.horses,
-    snapshot.courseProfile,
-    snapshot.simulationModifierByHorse,
-  );
+const recomputePreBettingModel = (
+  snapshot: MeetingSnapshot,
+): MeetingSnapshot => {
+  const { estimatedWinProbabilityBySnail, decimalOddsBySnail } =
+    deriveProbabilitiesAndOdds(
+      snapshot.snails,
+      snapshot.courseProfile,
+      snapshot.simulationModifierBySnail,
+    );
 
   return {
     ...snapshot,
-    estimatedWinProbabilityByHorse,
-    decimalOddsByHorse,
+    estimatedWinProbabilityBySnail,
+    decimalOddsBySnail,
   };
 };
 
 const rollOneToTen = (random: () => number): number =>
   Math.floor(clamp(random(), 0, 0.999999) * 10) + 1;
 
-const auctionEnhancementAttributes: ReadonlyArray<HorseAttributeName> = [
+const auctionEnhancementSnailAttributes: ReadonlyArray<SnailAttributeName> = [
   "speed",
   "stamina",
   "acceleration",
@@ -438,45 +448,48 @@ const auctionEnhancementAttributes: ReadonlyArray<HorseAttributeName> = [
   "finishingAbility",
 ];
 
-const randomAuctionEnhancementAttribute = (
+const randomAuctionEnhancementSnailAttribute = (
   random: () => number,
-): HorseAttributeName => {
+): SnailAttributeName => {
   const index = Math.floor(
-    clamp(random(), 0, 0.999999) * auctionEnhancementAttributes.length,
+    clamp(random(), 0, 0.999999) * auctionEnhancementSnailAttributes.length,
   );
   return (
-    auctionEnhancementAttributes[index] ?? auctionEnhancementAttributes[0] ?? "speed"
+    auctionEnhancementSnailAttributes[index] ??
+    auctionEnhancementSnailAttributes[0] ??
+    "speed"
   );
 };
 
 const resolveTieBreakWinner = (
-  tiedHorseNames: ReadonlyArray<string>,
+  tiedSnailNames: ReadonlyArray<string>,
   random: () => number,
 ): string => {
-  let tied = [...tiedHorseNames];
+  let tied = [...tiedSnailNames];
 
   while (true) {
-    const rolls = tied.map((horseName) => ({
-      horseName,
+    const rolls = tied.map((snailName) => ({
+      snailName,
       roll: rollOneToTen(random),
     }));
     const highestRoll = Math.max(...rolls.map((entry) => entry.roll));
-    const highestRollHorses = rolls
+    const highestRollSnails = rolls
       .filter((entry) => entry.roll === highestRoll)
-      .map((entry) => entry.horseName);
+      .map((entry) => entry.snailName);
 
-    if (highestRollHorses.length === 1) {
-      return highestRollHorses[0] ?? tied[0] ?? "";
+    if (highestRollSnails.length === 1) {
+      return highestRollSnails[0] ?? tied[0] ?? "";
     }
 
-    tied = highestRollHorses;
+    tied = highestRollSnails;
   }
 };
 
-const randomRaceEventByEffect: Readonly<Record<RandomRaceEventEffect, number>> = {
-  surge: randomRaceEventModifierAmount,
-  setback: -randomRaceEventModifierAmount,
-};
+const randomRaceEventByEffect: Readonly<Record<RandomRaceEventEffect, number>> =
+  {
+    surge: randomRaceEventModifierAmount,
+    setback: -randomRaceEventModifierAmount,
+  };
 
 const randomRaceEventEffects: ReadonlyArray<RandomRaceEventEffect> = [
   "surge",
@@ -488,90 +501,102 @@ const maybeCreateRandomRaceEvent = (
   random: () => number,
 ): RandomRaceEvent | null => {
   const occurrenceRoll = clamp(random(), 0, 1);
-  const horseRoll = clamp(random(), 0, 0.999999);
+  const snailRoll = clamp(random(), 0, 0.999999);
   const effectRoll = clamp(random(), 0, 0.999999);
 
-  if (occurrenceRoll >= randomRaceEventOccurrenceRate || snapshot.horses.length === 0) {
+  if (
+    occurrenceRoll >= randomRaceEventOccurrenceRate ||
+    snapshot.snails.length === 0
+  ) {
     return null;
   }
 
-  const horseIndex = Math.floor(horseRoll * snapshot.horses.length);
-  const horseName = snapshot.horses[horseIndex]?.name ?? snapshot.horses[0]?.name;
-  if (!horseName) {
+  const snailIndex = Math.floor(snailRoll * snapshot.snails.length);
+  const snailName =
+    snapshot.snails[snailIndex]?.name ?? snapshot.snails[0]?.name;
+  if (!snailName) {
     return null;
   }
 
   const effectIndex = Math.floor(effectRoll * randomRaceEventEffects.length);
-  const effect = randomRaceEventEffects[effectIndex] ?? randomRaceEventEffects[0] ?? "surge";
+  const effect =
+    randomRaceEventEffects[effectIndex] ?? randomRaceEventEffects[0] ?? "surge";
 
   return {
     raceNumber: snapshot.raceNumber,
-    horseName,
+    snailName,
     effect,
     modifier: randomRaceEventByEffect[effect],
   };
 };
 
-const findWinningHorse = (
+const findWinningSnail = (
   snapshot: MeetingSnapshot,
   random: () => number,
-): { winningHorseName: string | null; randomRaceEvent: RandomRaceEvent | null } => {
-  if (snapshot.horses.length === 0) {
-    return { winningHorseName: null, randomRaceEvent: null };
+): {
+  winningSnailName: string | null;
+  randomRaceEvent: RandomRaceEvent | null;
+} => {
+  if (snapshot.snails.length === 0) {
+    return { winningSnailName: null, randomRaceEvent: null };
   }
 
   const randomRaceEvent = maybeCreateRandomRaceEvent(snapshot, random);
-  const randomRolls = snapshot.horses.map(() => clamp(random(), 0, 1));
-  const simulationModifierByHorse =
+  const randomRolls = snapshot.snails.map(() => clamp(random(), 0, 1));
+  const simulationModifierBySnail =
     randomRaceEvent === null
-      ? snapshot.simulationModifierByHorse
+      ? snapshot.simulationModifierBySnail
       : {
-          ...snapshot.simulationModifierByHorse,
-          [randomRaceEvent.horseName]:
-            (snapshot.simulationModifierByHorse[randomRaceEvent.horseName] ?? 0) +
-            randomRaceEvent.modifier,
+          ...snapshot.simulationModifierBySnail,
+          [randomRaceEvent.snailName]:
+            (snapshot.simulationModifierBySnail[randomRaceEvent.snailName] ??
+              0) + randomRaceEvent.modifier,
         };
 
-  const raceScores = snapshot.horses.map((horse, index) => {
+  const raceScores = snapshot.snails.map((snail, index) => {
     const preRandomScore = computePreRandomScore(
-      horse,
+      snail,
       snapshot.courseProfile,
-      simulationModifierByHorse,
+      simulationModifierBySnail,
     );
-    const randomVariation = ((randomRolls[index] ?? 0.5) * 2 - 1) * randomVariationBound;
+    const randomVariation =
+      ((randomRolls[index] ?? 0.5) * 2 - 1) * randomVariationBound;
     const raceScore = preRandomScore * (1 + randomVariation);
     return {
-      horseName: horse.name,
+      snailName: snail.name,
       raceScore,
     };
   });
 
-  const highestRaceScore = Math.max(...raceScores.map((entry) => entry.raceScore));
-  const topHorseNames = raceScores
+  const highestRaceScore = Math.max(
+    ...raceScores.map((entry) => entry.raceScore),
+  );
+  const topSnailNames = raceScores
     .filter((entry) => Math.abs(entry.raceScore - highestRaceScore) < 1e-9)
-    .map((entry) => entry.horseName);
+    .map((entry) => entry.snailName);
 
-  if (topHorseNames.length === 1) {
+  if (topSnailNames.length === 1) {
     return {
-      winningHorseName: topHorseNames[0] ?? null,
+      winningSnailName: topSnailNames[0] ?? null,
       randomRaceEvent,
     };
   }
 
   return {
-    winningHorseName: resolveTieBreakWinner(topHorseNames, random),
+    winningSnailName: resolveTieBreakWinner(topSnailNames, random),
     randomRaceEvent,
   };
 };
 
 const createInitialSnapshot = (): MeetingSnapshot => {
-  const horses = cloneHorses();
-  const simulationModifierByHorse = initialSimulationModifierByHorse(horses);
-  const { estimatedWinProbabilityByHorse, decimalOddsByHorse } = deriveProbabilitiesAndOdds(
-    horses,
-    defaultCourseProfile,
-    simulationModifierByHorse,
-  );
+  const snails = cloneSnails();
+  const simulationModifierBySnail = initialSimulationModifierBySnail(snails);
+  const { estimatedWinProbabilityBySnail, decimalOddsBySnail } =
+    deriveProbabilitiesAndOdds(
+      snails,
+      defaultCourseProfile,
+      simulationModifierBySnail,
+    );
 
   return {
     meetingName,
@@ -580,13 +605,13 @@ const createInitialSnapshot = (): MeetingSnapshot => {
     raceNumber: 0,
     racePhase: "Pre-race",
     lifecycle: "Not started",
-    horses,
+    snails,
     courseProfile: { ...defaultCourseProfile },
-    simulationModifierByHorse,
-    estimatedWinProbabilityByHorse,
-    decimalOddsByHorse,
-    lockedDecimalOddsByHorse: null,
-    winningHorseName: null,
+    simulationModifierBySnail,
+    estimatedWinProbabilityBySnail,
+    decimalOddsBySnail,
+    lockedDecimalOddsBySnail: null,
+    winningSnailName: null,
     currentRandomRaceEvent: null,
     randomRaceEvents: [],
     stableAuctionRaceNumbers: [...stableAuctionRacesByPreset.Standard],
@@ -626,21 +651,21 @@ export const createMeetingEngine = (
       }
 
       if (snapshot.racePhase === "Betting") {
-        const shouldRunStableAuction = snapshot.stableAuctionRaceNumbers.includes(
-          snapshot.raceNumber,
-        );
+        const shouldRunStableAuction =
+          snapshot.stableAuctionRaceNumbers.includes(snapshot.raceNumber);
         snapshot = {
           ...snapshot,
           racePhase: shouldRunStableAuction ? "Auction" : "Running",
-          lockedDecimalOddsByHorse: { ...snapshot.decimalOddsByHorse },
+          lockedDecimalOddsBySnail: { ...snapshot.decimalOddsBySnail },
         };
         return;
       }
 
       if (snapshot.racePhase === "Auction") {
-        const hasRecordedAuctionOutcomeForRace = snapshot.stableAuctionOutcomes.some(
-          (outcome) => outcome.raceNumber === snapshot.raceNumber,
-        );
+        const hasRecordedAuctionOutcomeForRace =
+          snapshot.stableAuctionOutcomes.some(
+            (outcome) => outcome.raceNumber === snapshot.raceNumber,
+          );
         if (!hasRecordedAuctionOutcomeForRace) {
           return;
         }
@@ -653,11 +678,14 @@ export const createMeetingEngine = (
       }
 
       if (snapshot.racePhase === "Running") {
-        const { winningHorseName, randomRaceEvent } = findWinningHorse(snapshot, random);
+        const { winningSnailName, randomRaceEvent } = findWinningSnail(
+          snapshot,
+          random,
+        );
         snapshot = {
           ...snapshot,
           racePhase: "Result",
-          winningHorseName,
+          winningSnailName,
           currentRandomRaceEvent: randomRaceEvent,
           randomRaceEvents:
             randomRaceEvent === null
@@ -690,13 +718,14 @@ export const createMeetingEngine = (
           ...snapshot,
           raceNumber: snapshot.raceNumber + 1,
           racePhase: "Pre-race",
-          horses: nextRaceSnapshot.horses,
+          snails: nextRaceSnapshot.snails,
           courseProfile: nextRaceSnapshot.courseProfile,
-          simulationModifierByHorse: nextRaceSnapshot.simulationModifierByHorse,
-          estimatedWinProbabilityByHorse: nextRaceSnapshot.estimatedWinProbabilityByHorse,
-          decimalOddsByHorse: nextRaceSnapshot.decimalOddsByHorse,
-          lockedDecimalOddsByHorse: null,
-          winningHorseName: null,
+          simulationModifierBySnail: nextRaceSnapshot.simulationModifierBySnail,
+          estimatedWinProbabilityBySnail:
+            nextRaceSnapshot.estimatedWinProbabilityBySnail,
+          decimalOddsBySnail: nextRaceSnapshot.decimalOddsBySnail,
+          lockedDecimalOddsBySnail: null,
+          winningSnailName: null,
           currentRandomRaceEvent: null,
         };
         return;
@@ -707,30 +736,33 @@ export const createMeetingEngine = (
         racePhase: raceFlow[currentIndex + 1] ?? snapshot.racePhase,
       };
     },
-    setHorseAttributes: ({ horseName, attributes }) => {
+    setSnailAttributes: ({ snailName, attributes }) => {
       const canSetAttributes =
         snapshot.lifecycle === "In progress" &&
-        (snapshot.racePhase === "Pre-race" || snapshot.racePhase === "Betting") &&
+        (snapshot.racePhase === "Pre-race" ||
+          snapshot.racePhase === "Betting") &&
         areValidAttributes(attributes);
 
       if (!canSetAttributes) {
         return;
       }
 
-      const horseExists = snapshot.horses.some((horse) => horse.name === horseName);
-      if (!horseExists) {
+      const snailExists = snapshot.snails.some(
+        (snail) => snail.name === snailName,
+      );
+      if (!snailExists) {
         return;
       }
 
       snapshot = recomputePreBettingModel({
         ...snapshot,
-        horses: snapshot.horses.map((horse) =>
-          horse.name === horseName
+        snails: snapshot.snails.map((snail) =>
+          snail.name === snailName
             ? {
-                ...horse,
+                ...snail,
                 attributes: { ...attributes },
               }
-            : horse,
+            : snail,
         ),
       });
     },
@@ -748,7 +780,7 @@ export const createMeetingEngine = (
         courseProfile: { ...courseProfile },
       });
     },
-    setSimulationModifier: ({ horseName, modifier }) => {
+    setSimulationModifier: ({ snailName, modifier }) => {
       const canSetModifier =
         snapshot.lifecycle === "In progress" &&
         snapshot.racePhase === "Running";
@@ -757,22 +789,22 @@ export const createMeetingEngine = (
         return;
       }
 
-      if (!snapshot.horses.some((horse) => horse.name === horseName)) {
+      if (!snapshot.snails.some((snail) => snail.name === snailName)) {
         return;
       }
 
       snapshot = {
         ...snapshot,
-        simulationModifierByHorse: {
-          ...snapshot.simulationModifierByHorse,
-          [horseName]: clamp(modifier, -1, 1),
+        simulationModifierBySnail: {
+          ...snapshot.simulationModifierBySnail,
+          [snailName]: clamp(modifier, -1, 1),
         },
       };
     },
     recordStableAuctionOutcome: ({
       winnerPlayerName,
       winningBidGBP,
-      selectedHorseName,
+      selectedSnailName,
     }) => {
       const canRecordOutcome =
         snapshot.lifecycle === "In progress" &&
@@ -788,7 +820,7 @@ export const createMeetingEngine = (
       const allNullOutcome =
         winnerPlayerName === null &&
         winningBidGBP === null &&
-        selectedHorseName === null;
+        selectedSnailName === null;
 
       if (allNullOutcome) {
         snapshot = {
@@ -799,7 +831,7 @@ export const createMeetingEngine = (
               raceNumber: snapshot.raceNumber,
               winnerPlayerName: null,
               winningBidGBP: null,
-              selectedHorseName: null,
+              selectedSnailName: null,
               enhancedAttribute: null,
               enhancementAmount: 0,
             },
@@ -811,32 +843,32 @@ export const createMeetingEngine = (
       const hasCompleteWinnerOutcome =
         winnerPlayerName !== null &&
         winningBidGBP !== null &&
-        selectedHorseName !== null &&
+        selectedSnailName !== null &&
         isValidWinningSlipPlayerName(winnerPlayerName) &&
         isValidAuctionBid(winningBidGBP) &&
-        snapshot.horses.some((horse) => horse.name === selectedHorseName);
+        snapshot.snails.some((snail) => snail.name === selectedSnailName);
       if (!hasCompleteWinnerOutcome) {
         return false;
       }
 
-      const enhancedAttribute = randomAuctionEnhancementAttribute(random);
+      const enhancedAttribute = randomAuctionEnhancementSnailAttribute(random);
       const enhancementAmount = 2;
       snapshot = {
         ...snapshot,
-        horses: snapshot.horses.map((horse) =>
-          horse.name === selectedHorseName
+        snails: snapshot.snails.map((snail) =>
+          snail.name === selectedSnailName
             ? {
-                ...horse,
+                ...snail,
                 attributes: {
-                  ...horse.attributes,
+                  ...snail.attributes,
                   [enhancedAttribute]: clamp(
-                    horse.attributes[enhancedAttribute] + enhancementAmount,
+                    snail.attributes[enhancedAttribute] + enhancementAmount,
                     1,
                     10,
                   ),
                 },
               }
-            : horse,
+            : snail,
         ),
         stableAuctionOutcomes: [
           ...snapshot.stableAuctionOutcomes,
@@ -844,7 +876,7 @@ export const createMeetingEngine = (
             raceNumber: snapshot.raceNumber,
             winnerPlayerName,
             winningBidGBP,
-            selectedHorseName,
+            selectedSnailName,
             enhancedAttribute,
             enhancementAmount,
           },
@@ -852,15 +884,15 @@ export const createMeetingEngine = (
       };
       return true;
     },
-    recordWinningSlip: ({ playerName, horseName, stakeGBP }) => {
-      const winningHorseName = snapshot.winningHorseName;
-      const lockedOdds = snapshot.lockedDecimalOddsByHorse;
+    recordWinningSlip: ({ playerName, snailName, stakeGBP }) => {
+      const winningSnailName = snapshot.winningSnailName;
+      const lockedOdds = snapshot.lockedDecimalOddsBySnail;
       const canRecord =
         snapshot.racePhase === "Result" &&
         snapshot.lifecycle === "In progress" &&
-        winningHorseName !== null &&
+        winningSnailName !== null &&
         lockedOdds !== null &&
-        horseName === winningHorseName &&
+        snailName === winningSnailName &&
         isValidWinningSlipStake(stakeGBP) &&
         isValidWinningSlipPlayerName(playerName);
 
@@ -868,7 +900,7 @@ export const createMeetingEngine = (
         return false;
       }
 
-      const winningDecimalOdds = lockedOdds[winningHorseName];
+      const winningDecimalOdds = lockedOdds[winningSnailName];
       if (winningDecimalOdds === undefined) {
         return false;
       }
@@ -877,7 +909,7 @@ export const createMeetingEngine = (
       const slip: WinningSlip = {
         raceNumber: snapshot.raceNumber,
         playerName,
-        horseName,
+        snailName,
         stakeGBP,
         decimalOdds: winningDecimalOdds,
         payoutGBP,

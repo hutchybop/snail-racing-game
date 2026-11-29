@@ -33,7 +33,7 @@ const advanceMeetingToComplete = (
       engine.recordStableAuctionOutcome({
         winnerPlayerName: null,
         winningBidGBP: null,
-        selectedHorseName: null,
+        selectedSnailName: null,
       });
     }
 
@@ -97,9 +97,9 @@ describe("Meeting engine", () => {
     const engine = createMeetingEngine();
     engine.createMeeting({ preset: "Short" });
 
-    const beforeChanges = engine.getSnapshot().decimalOddsByHorse;
-    engine.setHorseAttributes({
-      horseName: "Steady Shell",
+    const beforeChanges = engine.getSnapshot().decimalOddsBySnail;
+    engine.setSnailAttributes({
+      snailName: "Steady Shell",
       attributes: {
         speed: 10,
         stamina: 8,
@@ -110,17 +110,21 @@ describe("Meeting engine", () => {
         finishingAbility: 9,
       },
     });
-    const afterChanges = engine.getSnapshot().decimalOddsByHorse;
+    const afterChanges = engine.getSnapshot().decimalOddsBySnail;
 
-    expect(afterChanges["Steady Shell"]).not.toBe(beforeChanges["Steady Shell"]);
+    expect(afterChanges["Steady Shell"]).not.toBe(
+      beforeChanges["Steady Shell"],
+    );
 
     engine.advancePhase();
     engine.advancePhase();
-    const lockedAtClose = engine.getSnapshot().lockedDecimalOddsByHorse;
+    const lockedAtClose = engine.getSnapshot().lockedDecimalOddsBySnail;
     expect(lockedAtClose).not.toBeNull();
 
-    engine.setSimulationModifier({ horseName: "Steady Shell", modifier: -0.9 });
-    expect(engine.getSnapshot().lockedDecimalOddsByHorse).toEqual(lockedAtClose);
+    engine.setSimulationModifier({ snailName: "Steady Shell", modifier: -0.9 });
+    expect(engine.getSnapshot().lockedDecimalOddsBySnail).toEqual(
+      lockedAtClose,
+    );
   });
 
   it("uses simulation race scores to determine winners instead of deterministic favorite selection", () => {
@@ -129,8 +133,8 @@ describe("Meeting engine", () => {
     });
     engine.createMeeting({ preset: "Short" });
 
-    engine.setHorseAttributes({
-      horseName: "Steady Shell",
+    engine.setSnailAttributes({
+      snailName: "Steady Shell",
       attributes: {
         speed: 8,
         stamina: 8,
@@ -141,8 +145,8 @@ describe("Meeting engine", () => {
         finishingAbility: 8,
       },
     });
-    engine.setHorseAttributes({
-      horseName: "Rapid Trail",
+    engine.setSnailAttributes({
+      snailName: "Rapid Trail",
       attributes: {
         speed: 7,
         stamina: 7,
@@ -156,17 +160,17 @@ describe("Meeting engine", () => {
 
     engine.advancePhase();
     engine.advancePhase();
-    const lockedFavorite = engine.getSnapshot().lockedDecimalOddsByHorse;
+    const lockedFavorite = engine.getSnapshot().lockedDecimalOddsBySnail;
     expect(lockedFavorite).not.toBeNull();
     expect(lockedFavorite?.["Steady Shell"]).toBeLessThan(
       lockedFavorite?.["Rapid Trail"] ?? Number.POSITIVE_INFINITY,
     );
 
-    engine.setSimulationModifier({ horseName: "Steady Shell", modifier: -1 });
-    engine.setSimulationModifier({ horseName: "Rapid Trail", modifier: 1 });
+    engine.setSimulationModifier({ snailName: "Steady Shell", modifier: -1 });
+    engine.setSimulationModifier({ snailName: "Rapid Trail", modifier: 1 });
     engine.advancePhase();
 
-    expect(engine.getSnapshot().winningHorseName).toBe("Rapid Trail");
+    expect(engine.getSnapshot().winningSnailName).toBe("Rapid Trail");
   });
 
   it("supports deterministic seam tests through injected seeded randomness", () => {
@@ -186,18 +190,22 @@ describe("Meeting engine", () => {
     engineB.advancePhase();
     engineB.advancePhase();
 
-    expect(engineA.getSnapshot().winningHorseName).toBe(
-      engineB.getSnapshot().winningHorseName,
+    expect(engineA.getSnapshot().winningSnailName).toBe(
+      engineB.getSnapshot().winningSnailName,
     );
   });
 
   it("fails fast when deterministic random sequence is exhausted", () => {
-    const engine = createMeetingEngine({ random: createSequenceRandom(0.5, 0.5) });
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5),
+    });
     engine.createMeeting({ preset: "Short" });
     engine.advancePhase();
     engine.advancePhase();
 
-    expect(() => engine.advancePhase()).toThrow("Deterministic random sequence exhausted");
+    expect(() => engine.advancePhase()).toThrow(
+      "Deterministic random sequence exhausted",
+    );
   });
 
   it("rejects simulation modifiers before running phase", () => {
@@ -205,19 +213,27 @@ describe("Meeting engine", () => {
     engine.createMeeting({ preset: "Short" });
 
     const preRaceSnapshot = engine.getSnapshot();
-    const preRaceOdds = preRaceSnapshot.decimalOddsByHorse["Steady Shell"];
-    engine.setSimulationModifier({ horseName: "Steady Shell", modifier: 1 });
+    const preRaceOdds = preRaceSnapshot.decimalOddsBySnail["Steady Shell"];
+    engine.setSimulationModifier({ snailName: "Steady Shell", modifier: 1 });
     const afterPreRaceAttempt = engine.getSnapshot();
-    expect(afterPreRaceAttempt.simulationModifierByHorse["Steady Shell"]).toBe(0);
-    expect(afterPreRaceAttempt.decimalOddsByHorse["Steady Shell"]).toBe(preRaceOdds);
+    expect(afterPreRaceAttempt.simulationModifierBySnail["Steady Shell"]).toBe(
+      0,
+    );
+    expect(afterPreRaceAttempt.decimalOddsBySnail["Steady Shell"]).toBe(
+      preRaceOdds,
+    );
 
     engine.advancePhase();
     const bettingSnapshot = engine.getSnapshot();
-    const bettingOdds = bettingSnapshot.decimalOddsByHorse["Steady Shell"];
-    engine.setSimulationModifier({ horseName: "Steady Shell", modifier: -1 });
+    const bettingOdds = bettingSnapshot.decimalOddsBySnail["Steady Shell"];
+    engine.setSimulationModifier({ snailName: "Steady Shell", modifier: -1 });
     const afterBettingAttempt = engine.getSnapshot();
-    expect(afterBettingAttempt.simulationModifierByHorse["Steady Shell"]).toBe(0);
-    expect(afterBettingAttempt.decimalOddsByHorse["Steady Shell"]).toBe(bettingOdds);
+    expect(afterBettingAttempt.simulationModifierBySnail["Steady Shell"]).toBe(
+      0,
+    );
+    expect(afterBettingAttempt.decimalOddsBySnail["Steady Shell"]).toBe(
+      bettingOdds,
+    );
   });
 
   it("rerolls tie-break rolls until one unique highest roll is produced", () => {
@@ -246,10 +262,16 @@ describe("Meeting engine", () => {
       mudTolerance: 6,
       finishingAbility: 6,
     };
-    engine.setHorseAttributes({ horseName: "Steady Shell", attributes: tieAttributes });
-    engine.setHorseAttributes({ horseName: "Rapid Trail", attributes: tieAttributes });
-    engine.setHorseAttributes({
-      horseName: "Moon Glide",
+    engine.setSnailAttributes({
+      snailName: "Steady Shell",
+      attributes: tieAttributes,
+    });
+    engine.setSnailAttributes({
+      snailName: "Rapid Trail",
+      attributes: tieAttributes,
+    });
+    engine.setSnailAttributes({
+      snailName: "Moon Glide",
       attributes: {
         speed: 3,
         stamina: 3,
@@ -265,7 +287,7 @@ describe("Meeting engine", () => {
     engine.advancePhase();
     engine.advancePhase();
 
-    expect(engine.getSnapshot().winningHorseName).toBe("Rapid Trail");
+    expect(engine.getSnapshot().winningSnailName).toBe("Rapid Trail");
   });
 
   it("uses locked odds for rounded GBP payout and updates total paid out", () => {
@@ -276,24 +298,28 @@ describe("Meeting engine", () => {
 
     engine.advancePhase();
     engine.advancePhase();
-    const lockedOdds = engine.getSnapshot().lockedDecimalOddsByHorse;
+    const lockedOdds = engine.getSnapshot().lockedDecimalOddsBySnail;
     expect(lockedOdds).not.toBeNull();
 
     engine.advancePhase();
-    const winner = engine.getSnapshot().winningHorseName;
+    const winner = engine.getSnapshot().winningSnailName;
     expect(winner).not.toBeNull();
 
     const wasRecorded = engine.recordWinningSlip({
       playerName: "Alex",
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: 5,
     });
 
     const winningOdds = lockedOdds?.[winner ?? ""] ?? 0;
     const expectedPayout = Math.round(5 * winningOdds);
     expect(wasRecorded).toBe(true);
-    expect(engine.getSnapshot().winningSlips[0]?.payoutGBP).toBe(expectedPayout);
-    expect(engine.getSnapshot().totalPaidOutByPlayer["Alex"]).toBe(expectedPayout);
+    expect(engine.getSnapshot().winningSlips[0]?.payoutGBP).toBe(
+      expectedPayout,
+    );
+    expect(engine.getSnapshot().totalPaidOutByPlayer["Alex"]).toBe(
+      expectedPayout,
+    );
   });
 
   it("does not record losing bets; only winning slips are captured", () => {
@@ -305,28 +331,28 @@ describe("Meeting engine", () => {
     engine.advancePhase();
     engine.advancePhase();
 
-    const winner = engine.getSnapshot().winningHorseName;
+    const winner = engine.getSnapshot().winningSnailName;
     expect(winner).not.toBeNull();
-    const losingHorse = engine
+    const losingSnail = engine
       .getSnapshot()
-      .horses.find((horse) => horse.name !== winner)?.name;
-    expect(losingHorse).toBeDefined();
+      .snails.find((snail) => snail.name !== winner)?.name;
+    expect(losingSnail).toBeDefined();
 
     const losingRecorded = engine.recordWinningSlip({
       playerName: "Sam",
-      horseName: losingHorse ?? "",
+      snailName: losingSnail ?? "",
       stakeGBP: 10,
     });
     const winningRecorded = engine.recordWinningSlip({
       playerName: "Sam",
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: 10,
     });
 
     expect(losingRecorded).toBe(false);
     expect(winningRecorded).toBe(true);
     expect(engine.getSnapshot().winningSlips).toHaveLength(1);
-    expect(engine.getSnapshot().winningSlips[0]?.horseName).toBe(winner);
+    expect(engine.getSnapshot().winningSlips[0]?.snailName).toBe(winner);
   });
 
   it("rejects malformed stake values without mutating settlement state", () => {
@@ -338,23 +364,23 @@ describe("Meeting engine", () => {
     engine.advancePhase();
     engine.advancePhase();
 
-    const winner = engine.getSnapshot().winningHorseName;
+    const winner = engine.getSnapshot().winningSnailName;
     expect(winner).not.toBeNull();
     const beforeInvalidSettlement = engine.getSnapshot();
 
     const infinityStakeRecorded = engine.recordWinningSlip({
       playerName: "Alex",
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: Number.POSITIVE_INFINITY,
     });
     const negativeInfinityStakeRecorded = engine.recordWinningSlip({
       playerName: "Alex",
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: Number.NEGATIVE_INFINITY,
     });
     const nanStakeRecorded = engine.recordWinningSlip({
       playerName: "Alex",
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: Number.NaN,
     });
 
@@ -373,28 +399,28 @@ describe("Meeting engine", () => {
     engine.advancePhase();
     engine.advancePhase();
 
-    const winner = engine.getSnapshot().winningHorseName;
+    const winner = engine.getSnapshot().winningSnailName;
     expect(winner).not.toBeNull();
     const beforeInvalidSettlement = engine.getSnapshot();
 
     const emptyNameRecorded = engine.recordWinningSlip({
       playerName: "",
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: 5,
     });
     const leadingSpaceRecorded = engine.recordWinningSlip({
       playerName: " Alex",
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: 5,
     });
     const trailingSpaceRecorded = engine.recordWinningSlip({
       playerName: "Alex ",
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: 5,
     });
     const tooLongNameRecorded = engine.recordWinningSlip({
       playerName: "A".repeat(41),
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: 5,
     });
 
@@ -414,18 +440,20 @@ describe("Meeting engine", () => {
     engine.advancePhase();
     engine.advancePhase();
 
-    const winner = engine.getSnapshot().winningHorseName;
+    const winner = engine.getSnapshot().winningSnailName;
     expect(winner).not.toBeNull();
     const maxLengthName = "A".repeat(40);
 
     const wasRecorded = engine.recordWinningSlip({
       playerName: maxLengthName,
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: 5,
     });
 
     expect(wasRecorded).toBe(true);
-    expect(engine.getSnapshot().winningSlips[0]?.playerName).toBe(maxLengthName);
+    expect(engine.getSnapshot().winningSlips[0]?.playerName).toBe(
+      maxLengthName,
+    );
   });
 
   it("returns snapshots that cannot mutate engine state by reference", () => {
@@ -435,37 +463,44 @@ describe("Meeting engine", () => {
     engine.createMeeting({ preset: "Short" });
 
     const snapshotBefore = engine.getSnapshot();
-    const speedBefore = snapshotBefore.horses[0]?.attributes.speed;
-    const oddsBefore = snapshotBefore.decimalOddsByHorse["Steady Shell"];
-    const horseToMutate = (snapshotBefore.horses as unknown as Array<{
-      attributes: { speed: number };
-    }>)[0];
-    expect(horseToMutate).toBeDefined();
-    horseToMutate!.attributes.speed = 1;
+    const speedBefore = snapshotBefore.snails[0]?.attributes.speed;
+    const oddsBefore = snapshotBefore.decimalOddsBySnail["Steady Shell"];
+    const snailToMutate = (
+      snapshotBefore.snails as unknown as Array<{
+        attributes: { speed: number };
+      }>
+    )[0];
+    expect(snailToMutate).toBeDefined();
+    snailToMutate!.attributes.speed = 1;
+    (snapshotBefore.decimalOddsBySnail as unknown as Record<string, number>)[
+      "Steady Shell"
+    ] = 999;
     (
-      snapshotBefore.decimalOddsByHorse as unknown as Record<string, number>
-    )["Steady Shell"] = 999;
-    (
-      snapshotBefore.simulationModifierByHorse as unknown as Record<string, number>
+      snapshotBefore.simulationModifierBySnail as unknown as Record<
+        string,
+        number
+      >
     )["Steady Shell"] = 99;
 
     const snapshotAfterExternalMutation = engine.getSnapshot();
-    expect(snapshotAfterExternalMutation.horses[0]?.attributes.speed).toBe(speedBefore);
-    expect(snapshotAfterExternalMutation.decimalOddsByHorse["Steady Shell"]).toBe(
-      oddsBefore,
+    expect(snapshotAfterExternalMutation.snails[0]?.attributes.speed).toBe(
+      speedBefore,
     );
-    expect(snapshotAfterExternalMutation.simulationModifierByHorse["Steady Shell"]).toBe(
-      0,
-    );
+    expect(
+      snapshotAfterExternalMutation.decimalOddsBySnail["Steady Shell"],
+    ).toBe(oddsBefore);
+    expect(
+      snapshotAfterExternalMutation.simulationModifierBySnail["Steady Shell"],
+    ).toBe(0);
 
     engine.advancePhase();
     engine.advancePhase();
     engine.advancePhase();
-    const winner = engine.getSnapshot().winningHorseName;
+    const winner = engine.getSnapshot().winningSnailName;
     expect(winner).not.toBeNull();
     engine.recordWinningSlip({
       playerName: "Alex",
-      horseName: winner ?? "",
+      snailName: winner ?? "",
       stakeGBP: 10,
     });
 
@@ -475,11 +510,15 @@ describe("Meeting engine", () => {
     )[0];
     expect(winningSlipToMutate).toBeDefined();
     winningSlipToMutate!.playerName = "Tampered";
-    (snapshotWithSlip.totalPaidOutByPlayer as unknown as Record<string, number>).Alex = -1;
+    (
+      snapshotWithSlip.totalPaidOutByPlayer as unknown as Record<string, number>
+    ).Alex = -1;
 
     const snapshotAfterSlipMutation = engine.getSnapshot();
     expect(snapshotAfterSlipMutation.winningSlips[0]?.playerName).toBe("Alex");
-    expect(snapshotAfterSlipMutation.totalPaidOutByPlayer["Alex"]).toBeGreaterThan(0);
+    expect(
+      snapshotAfterSlipMutation.totalPaidOutByPlayer["Alex"],
+    ).toBeGreaterThan(0);
   });
 
   it("runs Stable Auction only on scheduled races for the selected Meeting length", () => {
@@ -498,7 +537,7 @@ describe("Meeting engine", () => {
     engine.advancePhase();
     engine.advancePhase();
     expect(engine.getSnapshot().racePhase).toBe("Auction");
-    expect(engine.getSnapshot().lockedDecimalOddsByHorse).not.toBeNull();
+    expect(engine.getSnapshot().lockedDecimalOddsBySnail).not.toBeNull();
   });
 
   it("requires host-recorded Stable Auction outcome before progressing to running on auction races", () => {
@@ -516,7 +555,7 @@ describe("Meeting engine", () => {
     const wasRecorded = engine.recordStableAuctionOutcome({
       winnerPlayerName: null,
       winningBidGBP: null,
-      selectedHorseName: null,
+      selectedSnailName: null,
     });
     expect(wasRecorded).toBe(true);
 
@@ -527,7 +566,7 @@ describe("Meeting engine", () => {
         raceNumber: 2,
         winnerPlayerName: null,
         winningBidGBP: null,
-        selectedHorseName: null,
+        selectedSnailName: null,
         enhancedAttribute: null,
         enhancementAmount: 0,
       },
@@ -546,36 +585,41 @@ describe("Meeting engine", () => {
     expect(engine.getSnapshot().racePhase).toBe("Auction");
 
     const before = engine.getSnapshot();
-    const selectedHorseName = "Steady Shell";
-    const selectedHorseBefore = before.horses.find(
-      (horse) => horse.name === selectedHorseName,
+    const selectedSnailName = "Steady Shell";
+    const selectedSnailBefore = before.snails.find(
+      (snail) => snail.name === selectedSnailName,
     );
-    expect(selectedHorseBefore).toBeDefined();
+    expect(selectedSnailBefore).toBeDefined();
 
     const firstRecord = engine.recordStableAuctionOutcome({
       winnerPlayerName: "Alex",
       winningBidGBP: 12,
-      selectedHorseName,
+      selectedSnailName,
     });
     const secondRecord = engine.recordStableAuctionOutcome({
       winnerPlayerName: "Sam",
       winningBidGBP: 15,
-      selectedHorseName: "Rapid Trail",
+      selectedSnailName: "Rapid Trail",
     });
 
     const after = engine.getSnapshot();
     const outcome = after.stableAuctionOutcomes[0];
-    const selectedHorseAfter = after.horses.find((horse) => horse.name === selectedHorseName);
+    const selectedSnailAfter = after.snails.find(
+      (snail) => snail.name === selectedSnailName,
+    );
 
     expect(firstRecord).toBe(true);
     expect(secondRecord).toBe(false);
     expect(outcome?.enhancedAttribute).toBeDefined();
     const enhancedAttribute = outcome?.enhancedAttribute;
     if (enhancedAttribute) {
-      expect(selectedHorseAfter?.attributes[enhancedAttribute]).toBe(
+      expect(selectedSnailAfter?.attributes[enhancedAttribute]).toBe(
         Math.min(
           10,
-          Math.max(1, (selectedHorseBefore?.attributes[enhancedAttribute] ?? 0) + 2),
+          Math.max(
+            1,
+            (selectedSnailBefore?.attributes[enhancedAttribute] ?? 0) + 2,
+          ),
         ),
       );
     }
@@ -584,7 +628,7 @@ describe("Meeting engine", () => {
         raceNumber: 2,
         winnerPlayerName: "Alex",
         winningBidGBP: 12,
-        selectedHorseName: "Steady Shell",
+        selectedSnailName: "Steady Shell",
         enhancementAmount: 2,
       },
     ]);
@@ -599,17 +643,19 @@ describe("Meeting engine", () => {
     for (let i = 0; i < 6; i += 1) {
       engine.advancePhase();
     }
-    const lockedAtBettingClose = engine.getSnapshot().lockedDecimalOddsByHorse;
+    const lockedAtBettingClose = engine.getSnapshot().lockedDecimalOddsBySnail;
     expect(lockedAtBettingClose).not.toBeNull();
 
     const wasRecorded = engine.recordStableAuctionOutcome({
       winnerPlayerName: "Alex",
       winningBidGBP: 10,
-      selectedHorseName: "Steady Shell",
+      selectedSnailName: "Steady Shell",
     });
     expect(wasRecorded).toBe(true);
 
-    expect(engine.getSnapshot().lockedDecimalOddsByHorse).toEqual(lockedAtBettingClose);
+    expect(engine.getSnapshot().lockedDecimalOddsBySnail).toEqual(
+      lockedAtBettingClose,
+    );
   });
 
   it("records no more than one random race event per race", () => {
@@ -619,7 +665,9 @@ describe("Meeting engine", () => {
     advanceMeetingToComplete(engine);
 
     const snapshot = engine.getSnapshot();
-    const eventRaceNumbers = snapshot.randomRaceEvents.map((event) => event.raceNumber);
+    const eventRaceNumbers = snapshot.randomRaceEvents.map(
+      (event) => event.raceNumber,
+    );
     const uniqueRaceNumbers = new Set(eventRaceNumbers);
 
     expect(uniqueRaceNumbers.size).toBe(eventRaceNumbers.length);
@@ -666,16 +714,16 @@ describe("Meeting engine", () => {
           const snapshot = engine.getSnapshot();
 
           if (snapshot.racePhase === "Pre-race") {
-            engine.setHorseAttributes({
-              horseName: "Steady Shell",
+            engine.setSnailAttributes({
+              snailName: "Steady Shell",
               attributes: dominantAttributes,
             });
-            engine.setHorseAttributes({
-              horseName: "Rapid Trail",
+            engine.setSnailAttributes({
+              snailName: "Rapid Trail",
               attributes: weakAttributes,
             });
-            engine.setHorseAttributes({
-              horseName: "Moon Glide",
+            engine.setSnailAttributes({
+              snailName: "Moon Glide",
               attributes: weakAttributes,
             });
             engine.advancePhase();
@@ -686,7 +734,7 @@ describe("Meeting engine", () => {
             engine.recordStableAuctionOutcome({
               winnerPlayerName: null,
               winningBidGBP: null,
-              selectedHorseName: null,
+              selectedSnailName: null,
             });
             engine.advancePhase();
             continue;
@@ -694,7 +742,7 @@ describe("Meeting engine", () => {
 
           if (snapshot.racePhase === "Result") {
             seedRaces += 1;
-            if (snapshot.winningHorseName === "Steady Shell") {
+            if (snapshot.winningSnailName === "Steady Shell") {
               seedSteadyShellWins += 1;
             }
 
@@ -730,16 +778,9 @@ describe("Meeting engine", () => {
     expect(dominantWinRate).toBeGreaterThan(0.9);
   });
 
-  it("uses independent rolls for event occurrence and horse performance variation", () => {
+  it("uses independent rolls for event occurrence and snail performance variation", () => {
     const engine = createMeetingEngine({
-      random: createSequenceRandom(
-        0.1,
-        0.5,
-        0.9,
-        0.95,
-        0.5,
-        0.5,
-      ),
+      random: createSequenceRandom(0.1, 0.5, 0.9, 0.95, 0.5, 0.5),
     });
     engine.createMeeting({ preset: "Short" });
 
@@ -753,9 +794,18 @@ describe("Meeting engine", () => {
       finishingAbility: 6,
     };
 
-    engine.setHorseAttributes({ horseName: "Steady Shell", attributes: equalAttributes });
-    engine.setHorseAttributes({ horseName: "Rapid Trail", attributes: equalAttributes });
-    engine.setHorseAttributes({ horseName: "Moon Glide", attributes: equalAttributes });
+    engine.setSnailAttributes({
+      snailName: "Steady Shell",
+      attributes: equalAttributes,
+    });
+    engine.setSnailAttributes({
+      snailName: "Rapid Trail",
+      attributes: equalAttributes,
+    });
+    engine.setSnailAttributes({
+      snailName: "Moon Glide",
+      attributes: equalAttributes,
+    });
 
     engine.advancePhase();
     engine.advancePhase();
@@ -764,11 +814,11 @@ describe("Meeting engine", () => {
     const snapshot = engine.getSnapshot();
     expect(snapshot.currentRandomRaceEvent).toEqual({
       raceNumber: 1,
-      horseName: "Rapid Trail",
+      snailName: "Rapid Trail",
       effect: "setback",
       modifier: -0.18,
     });
-    expect(snapshot.winningHorseName).toBe("Steady Shell");
+    expect(snapshot.winningSnailName).toBe("Steady Shell");
   });
 
   it("sets and clears current random race event while preserving event history between races", () => {
@@ -807,11 +857,13 @@ describe("Meeting engine", () => {
     expect(raceOneResult.raceNumber).toBe(1);
     expect(raceOneResult.currentRandomRaceEvent).toEqual({
       raceNumber: 1,
-      horseName: "Steady Shell",
+      snailName: "Steady Shell",
       effect: "surge",
       modifier: 0.18,
     });
-    expect(raceOneResult.randomRaceEvents).toEqual([raceOneResult.currentRandomRaceEvent]);
+    expect(raceOneResult.randomRaceEvents).toEqual([
+      raceOneResult.currentRandomRaceEvent,
+    ]);
 
     const firstRaceEvent = raceOneResult.randomRaceEvents[0];
     expect(firstRaceEvent).toBeDefined();
@@ -830,7 +882,7 @@ describe("Meeting engine", () => {
       engine.recordStableAuctionOutcome({
         winnerPlayerName: null,
         winningBidGBP: null,
-        selectedHorseName: null,
+        selectedSnailName: null,
       }),
     ).toBe(true);
 

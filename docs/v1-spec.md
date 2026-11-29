@@ -5,13 +5,13 @@ Scope: local couch play on one shared screen
 
 ## 1) Product goal
 
-Build a family-friendly horse racing betting game where races are fully computer-generated and visually presented with Phaser, while betting stays simple and quick.
+Build a family-friendly snail racing betting game where races are fully computer-generated and visually presented with Phaser, while betting stays simple and quick.
 
 ## 2) V1 in scope
 
 - Local shared-screen play only (no networking, no personal devices, no accounts)
-- Computer-generated horses and race conditions
-- Win-only horse betting
+- Computer-generated snails and race conditions
+- Win-only snail betting
 - Stable Auction mechanic (single ruleset)
 - Random in-race simulation events (occasional)
 - End-of-meeting recap
@@ -32,7 +32,7 @@ Build a family-friendly horse racing betting game where races are fully computer
 4. If this is an auction race:
    - Host runs off-app bidding.
    - Host enters auction winner + winning bid.
-   - Winner chooses any horse.
+   - Winner chooses any snail.
    - App applies one random enhancement (+2 fixed) to simulation inputs only.
 5. Race simulation runs (Phaser presents simulation output).
 6. Result is shown.
@@ -46,7 +46,7 @@ Build a family-friendly horse racing betting game where races are fully computer
 - Meeting frequency: exactly 3 times per 10-race meeting
 - Internal schedule: races 3, 6, 9
 - Player-facing behavior: schedule is not explicitly advertised
-- Enhancement target: winner may select any horse in that race
+- Enhancement target: winner may select any snail in that race
 - Enhancement strength: fixed +2 to one attribute
 
 ## 6) Betting and payout rules (v1)
@@ -79,7 +79,7 @@ Build a family-friendly horse racing betting game where races are fully computer
 
 - Simulation drives outcomes; Phaser only visualizes outcomes
 - Winner is not selected by "lowest odds wins"; outcomes come from simulation race scores
-- Visible horse attributes are fixed at integer 1-10 values for:
+- Visible snail attributes are fixed at integer 1-10 values for:
   - Speed
   - Stamina
   - Acceleration
@@ -95,11 +95,11 @@ Build a family-friendly horse racing betting game where races are fully computer
   - weighted base ability (0.70)
   - course suitability adjustment (0.20)
   - active modifiers such as auction/event effects (0.10)
-- Per-horse random variation is bounded to ±8% of pre-random race score
-- If race-score ties occur, tied horses use seeded 1-10 tie-break rolls and reroll until one unique highest roll remains
+- Per-snail random variation is bounded to ±8% of pre-random race score
+- If race-score ties occur, tied snails use seeded 1-10 tie-break rolls and reroll until one unique highest roll remains
 - Random events are allowed but capped at max 1 per race
 - Default event occurrence target: ~35% of races
-- Events should add uncertainty without dominating horse ability
+- Events should add uncertainty without dominating snail ability
 - Meeting Engine simulation must support deterministic tests via injected seeded randomness
 
 ## 9) Pacing and configuration
