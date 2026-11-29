@@ -163,7 +163,7 @@ const defaultCourseProfile: CourseProfile = {
   bendSeverity: "medium",
 };
 
-const defaultSnails: ReadonlyArray<Snail> = [
+const defaultSnailPool: ReadonlyArray<Snail> = [
   {
     name: "Steady Shell",
     attributes: {
@@ -200,13 +200,181 @@ const defaultSnails: ReadonlyArray<Snail> = [
       finishingAbility: 6,
     },
   },
+  {
+    name: "Moss Rocket",
+    attributes: {
+      speed: 9,
+      stamina: 5,
+      acceleration: 8,
+      agility: 7,
+      temperament: 5,
+      mudTolerance: 4,
+      finishingAbility: 7,
+    },
+  },
+  {
+    name: "Pebble Dash",
+    attributes: {
+      speed: 5,
+      stamina: 9,
+      acceleration: 5,
+      agility: 6,
+      temperament: 8,
+      mudTolerance: 9,
+      finishingAbility: 8,
+    },
+  },
+  {
+    name: "Velvet Current",
+    attributes: {
+      speed: 7,
+      stamina: 7,
+      acceleration: 6,
+      agility: 8,
+      temperament: 8,
+      mudTolerance: 6,
+      finishingAbility: 7,
+    },
+  },
+  {
+    name: "Iron Antenna",
+    attributes: {
+      speed: 6,
+      stamina: 8,
+      acceleration: 5,
+      agility: 5,
+      temperament: 9,
+      mudTolerance: 8,
+      finishingAbility: 8,
+    },
+  },
+  {
+    name: "Solar Slither",
+    attributes: {
+      speed: 8,
+      stamina: 6,
+      acceleration: 9,
+      agility: 7,
+      temperament: 6,
+      mudTolerance: 4,
+      finishingAbility: 6,
+    },
+  },
+  {
+    name: "Mist Mariner",
+    attributes: {
+      speed: 6,
+      stamina: 8,
+      acceleration: 6,
+      agility: 7,
+      temperament: 7,
+      mudTolerance: 9,
+      finishingAbility: 7,
+    },
+  },
+  {
+    name: "Copper Curl",
+    attributes: {
+      speed: 7,
+      stamina: 6,
+      acceleration: 7,
+      agility: 9,
+      temperament: 6,
+      mudTolerance: 5,
+      finishingAbility: 7,
+    },
+  },
+  {
+    name: "Nimbus Nudge",
+    attributes: {
+      speed: 5,
+      stamina: 9,
+      acceleration: 5,
+      agility: 6,
+      temperament: 9,
+      mudTolerance: 8,
+      finishingAbility: 8,
+    },
+  },
+  {
+    name: "Clover Coil",
+    attributes: {
+      speed: 8,
+      stamina: 6,
+      acceleration: 7,
+      agility: 8,
+      temperament: 6,
+      mudTolerance: 6,
+      finishingAbility: 7,
+    },
+  },
 ];
 
-const cloneSnails = (): Array<Snail> =>
-  defaultSnails.map((snail) => ({
+const cloneSnails = (snails: ReadonlyArray<Snail>): Array<Snail> =>
+  snails.map((snail) => ({
     name: snail.name,
     attributes: { ...snail.attributes },
   }));
+
+const raceFieldSchedulesByPreset: Readonly<
+  Record<MeetingLengthPreset, ReadonlyArray<ReadonlyArray<string>>>
+> = {
+  Short: [
+    ["Steady Shell", "Rapid Trail", "Moon Glide"],
+    ["Moss Rocket", "Pebble Dash", "Velvet Current"],
+    ["Iron Antenna", "Solar Slither", "Mist Mariner"],
+    ["Copper Curl", "Nimbus Nudge", "Clover Coil"],
+    ["Steady Shell", "Pebble Dash", "Mist Mariner"],
+    ["Rapid Trail", "Velvet Current", "Copper Curl"],
+  ],
+  Standard: [
+    ["Steady Shell", "Rapid Trail", "Moon Glide"],
+    ["Moss Rocket", "Pebble Dash", "Velvet Current"],
+    ["Iron Antenna", "Solar Slither", "Mist Mariner"],
+    ["Copper Curl", "Nimbus Nudge", "Clover Coil"],
+    ["Steady Shell", "Pebble Dash", "Mist Mariner"],
+    ["Rapid Trail", "Velvet Current", "Copper Curl"],
+    ["Moon Glide", "Iron Antenna", "Nimbus Nudge"],
+    ["Moss Rocket", "Solar Slither", "Clover Coil"],
+    ["Steady Shell", "Velvet Current", "Nimbus Nudge"],
+    ["Rapid Trail", "Iron Antenna", "Clover Coil"],
+  ],
+  Long: [
+    ["Steady Shell", "Rapid Trail", "Moon Glide"],
+    ["Moss Rocket", "Pebble Dash", "Velvet Current"],
+    ["Iron Antenna", "Solar Slither", "Mist Mariner"],
+    ["Copper Curl", "Nimbus Nudge", "Clover Coil"],
+    ["Steady Shell", "Pebble Dash", "Mist Mariner"],
+    ["Rapid Trail", "Velvet Current", "Copper Curl"],
+    ["Moon Glide", "Iron Antenna", "Nimbus Nudge"],
+    ["Moss Rocket", "Solar Slither", "Clover Coil"],
+    ["Steady Shell", "Velvet Current", "Nimbus Nudge"],
+    ["Rapid Trail", "Iron Antenna", "Clover Coil"],
+    ["Moon Glide", "Moss Rocket", "Copper Curl"],
+    ["Pebble Dash", "Solar Slither", "Nimbus Nudge"],
+    ["Velvet Current", "Mist Mariner", "Clover Coil"],
+    ["Steady Shell", "Iron Antenna", "Copper Curl"],
+  ],
+};
+
+const createRaceField = (
+  preset: MeetingLengthPreset,
+  raceNumber: number,
+): Array<Snail> => {
+  const schedule = raceFieldSchedulesByPreset[preset];
+  const raceFieldNames = schedule[raceNumber - 1] ?? schedule[0];
+  const snailByName = new Map(defaultSnailPool.map((snail) => [snail.name, snail]));
+  const raceField = (raceFieldNames ?? []).flatMap((name) => {
+    const snail = snailByName.get(name);
+    return snail ? [snail] : [];
+  });
+
+  if (raceField.length === 0) {
+    return cloneSnails(defaultSnailPool.slice(0, 3));
+  }
+
+  return cloneSnails(raceField);
+};
 
 const clamp = (value: number, minimum: number, maximum: number): number =>
   Math.min(maximum, Math.max(minimum, value));
@@ -596,7 +764,7 @@ const findWinningSnail = (
 };
 
 const createInitialSnapshot = (): MeetingSnapshot => {
-  const snails = cloneSnails();
+  const snails = createRaceField("Standard", 1);
   const simulationModifierBySnail = initialSimulationModifierBySnail(snails);
   const { estimatedWinProbabilityBySnail, decimalOddsBySnail } =
     deriveProbabilitiesAndOdds(
@@ -671,6 +839,14 @@ export const createMeetingEngine = (
 
   return {
     createMeeting: ({ preset }) => {
+      const snails = createRaceField(preset, 1);
+      const simulationModifierBySnail = initialSimulationModifierBySnail(snails);
+      const { estimatedWinProbabilityBySnail, decimalOddsBySnail } =
+        deriveProbabilitiesAndOdds(
+          snails,
+          defaultCourseProfile,
+          simulationModifierBySnail,
+        );
       snapshot = {
         ...createInitialSnapshot(),
         meetingLengthPreset: preset,
@@ -678,6 +854,10 @@ export const createMeetingEngine = (
         stableAuctionRaceNumbers: [...stableAuctionRacesByPreset[preset]],
         raceNumber: 1,
         lifecycle: "In progress",
+        snails,
+        simulationModifierBySnail,
+        estimatedWinProbabilityBySnail,
+        decimalOddsBySnail,
       };
     },
     advancePhase: () => {
@@ -752,17 +932,24 @@ export const createMeetingEngine = (
       }
 
       if (isResultPhase) {
-        const nextRaceSnapshot = createInitialSnapshot();
+        const nextRaceNumber = snapshot.raceNumber + 1;
+        const snails = createRaceField(snapshot.meetingLengthPreset, nextRaceNumber);
+        const simulationModifierBySnail = initialSimulationModifierBySnail(snails);
+        const { estimatedWinProbabilityBySnail, decimalOddsBySnail } =
+          deriveProbabilitiesAndOdds(
+            snails,
+            defaultCourseProfile,
+            simulationModifierBySnail,
+          );
         snapshot = {
           ...snapshot,
-          raceNumber: snapshot.raceNumber + 1,
+          raceNumber: nextRaceNumber,
           racePhase: "Pre-race",
-          snails: nextRaceSnapshot.snails,
-          courseProfile: nextRaceSnapshot.courseProfile,
-          simulationModifierBySnail: nextRaceSnapshot.simulationModifierBySnail,
-          estimatedWinProbabilityBySnail:
-            nextRaceSnapshot.estimatedWinProbabilityBySnail,
-          decimalOddsBySnail: nextRaceSnapshot.decimalOddsBySnail,
+          snails,
+          courseProfile: { ...defaultCourseProfile },
+          simulationModifierBySnail,
+          estimatedWinProbabilityBySnail,
+          decimalOddsBySnail,
           lockedDecimalOddsBySnail: null,
           winningSnailName: null,
           currentRandomRaceEvent: null,

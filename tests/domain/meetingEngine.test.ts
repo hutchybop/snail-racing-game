@@ -726,7 +726,7 @@ describe("Meeting engine", () => {
     expect(engine.getSnapshot().racePhase).toBe("Auction");
 
     const before = engine.getSnapshot();
-    const selectedSnailName = "Steady Shell";
+    const selectedSnailName = before.snails[0]?.name ?? "";
     const selectedSnailBefore = before.snails.find(
       (snail) => snail.name === selectedSnailName,
     );
@@ -769,7 +769,7 @@ describe("Meeting engine", () => {
         raceNumber: 2,
         winnerPlayerName: "Alex",
         winningBidGBP: 12,
-        selectedSnailName: "Steady Shell",
+        selectedSnailName,
         enhancementAmount: 2,
       },
     ]);
@@ -787,10 +787,12 @@ describe("Meeting engine", () => {
     const lockedAtBettingClose = engine.getSnapshot().lockedDecimalOddsBySnail;
     expect(lockedAtBettingClose).not.toBeNull();
 
+    const auctionSnapshot = engine.getSnapshot();
+    const selectedSnailName = auctionSnapshot.snails[0]?.name ?? "";
     const wasRecorded = engine.recordStableAuctionOutcome({
       winnerPlayerName: "Alex",
       winningBidGBP: 10,
-      selectedSnailName: "Steady Shell",
+      selectedSnailName,
     });
     expect(wasRecorded).toBe(true);
 
@@ -839,13 +841,13 @@ describe("Meeting engine", () => {
 
     let totalRaces = 0;
     let totalEvents = 0;
-    let totalSteadyShellWins = 0;
+    let totalDominantWins = 0;
 
     for (const seed of seeds) {
       const engine = createMeetingEngine({ random: createSeededRandom(seed) });
       let seedRaces = 0;
       let seedEvents = 0;
-      let seedSteadyShellWins = 0;
+      let seedDominantWins = 0;
 
       for (let meeting = 0; meeting < 20; meeting += 1) {
         engine.createMeeting({ preset: "Standard" });
@@ -855,17 +857,19 @@ describe("Meeting engine", () => {
           const snapshot = engine.getSnapshot();
 
           if (snapshot.racePhase === "Pre-race") {
+            const dominantSnailName = snapshot.snails[0]?.name ?? "";
+            const weakSnailNames = snapshot.snails
+              .slice(1)
+              .map((snail) => snail.name);
             engine.setSnailAttributes({
-              snailName: "Steady Shell",
+              snailName: dominantSnailName,
               attributes: dominantAttributes,
             });
-            engine.setSnailAttributes({
-              snailName: "Rapid Trail",
-              attributes: weakAttributes,
-            });
-            engine.setSnailAttributes({
-              snailName: "Moon Glide",
-              attributes: weakAttributes,
+            weakSnailNames.forEach((snailName) => {
+              engine.setSnailAttributes({
+                snailName,
+                attributes: weakAttributes,
+              });
             });
             engine.advancePhase();
             continue;
@@ -881,10 +885,11 @@ describe("Meeting engine", () => {
             continue;
           }
 
-          if (snapshot.racePhase === "Result") {
-            seedRaces += 1;
-            if (snapshot.winningSnailName === "Steady Shell") {
-              seedSteadyShellWins += 1;
+            if (snapshot.racePhase === "Result") {
+              seedRaces += 1;
+            const dominantSnailName = snapshot.snails[0]?.name ?? "";
+            if (snapshot.winningSnailName === dominantSnailName) {
+              seedDominantWins += 1;
             }
 
             const eventCount = snapshot.randomRaceEvents.length;
@@ -900,19 +905,19 @@ describe("Meeting engine", () => {
       }
 
       const seedEventRate = seedEvents / seedRaces;
-      const seedSteadyShellWinRate = seedSteadyShellWins / seedRaces;
+      const seedDominantWinRate = seedDominantWins / seedRaces;
 
       expect(seedEventRate).toBeGreaterThanOrEqual(0.24);
       expect(seedEventRate).toBeLessThanOrEqual(0.46);
-      expect(seedSteadyShellWinRate).toBeGreaterThan(0.9);
+      expect(seedDominantWinRate).toBeGreaterThan(0.9);
 
       totalRaces += seedRaces;
       totalEvents += seedEvents;
-      totalSteadyShellWins += seedSteadyShellWins;
+      totalDominantWins += seedDominantWins;
     }
 
     const eventRate = totalEvents / totalRaces;
-    const dominantWinRate = totalSteadyShellWins / totalRaces;
+    const dominantWinRate = totalDominantWins / totalRaces;
 
     expect(eventRate).toBeGreaterThanOrEqual(0.3);
     expect(eventRate).toBeLessThanOrEqual(0.4);

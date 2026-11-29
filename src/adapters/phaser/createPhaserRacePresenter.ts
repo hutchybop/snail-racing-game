@@ -10,6 +10,7 @@ export type RacePlaybackMode = "idle" | "play" | "skip";
 export interface PhaserRacePresenterAttachInput {
   snapshot: MeetingSnapshot;
   playbackMode: RacePlaybackMode;
+  showWinner: boolean;
 }
 
 export interface PhaserRacePresenter {
@@ -174,6 +175,7 @@ const createSnailRaceViews = (
 const createRaceScene = (
   snapshot: MeetingSnapshot,
   playbackMode: RacePlaybackMode,
+  showWinner: boolean,
 ): Phaser.Types.Scenes.SceneType => {
   const laneViews = createSnailRaceViews(snapshot);
   const laneHeight = 84;
@@ -267,11 +269,26 @@ const createRaceScene = (
           );
         }
 
-        if (view.isWinner) {
+        if (view.isWinner && showWinner) {
+          this.add
+            .rectangle(12, laneY - 24, 920, laneHeight - 10, 0xfbbf24, 0.15)
+            .setOrigin(0);
           snailContainer.add(
             this.add.text(45, 18, "WIN", {
               fontSize: "11px",
               color: "#fef08a",
+              fontStyle: "bold",
+            }),
+          );
+          snailContainer.add(
+            this.add.text(66, -34, "🏆", {
+              fontSize: "20px",
+            }),
+          );
+          snailContainer.add(
+            this.add.text(90, -30, "WINNER!", {
+              fontSize: "12px",
+              color: "#fde68a",
               fontStyle: "bold",
             }),
           );
@@ -299,7 +316,7 @@ export const createPhaserRacePresenter = (): PhaserRacePresenter => {
   let activeContainer: Element | null = null;
 
   return {
-    attach: (container, { snapshot, playbackMode }) => {
+    attach: (container, { snapshot, playbackMode, showWinner }) => {
       if (!(container instanceof HTMLElement)) {
         return;
       }
@@ -317,7 +334,7 @@ export const createPhaserRacePresenter = (): PhaserRacePresenter => {
         width: 960,
         height: Math.max(300, snapshot.snails.length * 84 + 48),
         backgroundColor: "#15203a",
-        scene: createRaceScene(snapshot, playbackMode),
+        scene: createRaceScene(snapshot, playbackMode, showWinner),
       });
     },
   };
