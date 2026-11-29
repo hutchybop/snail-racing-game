@@ -641,6 +641,46 @@ describe("Meeting engine", () => {
     expect(engine.getSnapshot().lockedDecimalOddsBySnail).not.toBeNull();
   });
 
+  it("uses the expected Stable Auction race schedule and order for every Meeting preset", () => {
+    const expectedAuctionRacesByPreset = {
+      Short: [2, 4],
+      Standard: [3, 6, 9],
+      Long: [2, 5, 7, 10, 13],
+    } as const;
+
+    for (const [preset, expectedRaceNumbers] of Object.entries(
+      expectedAuctionRacesByPreset,
+    ) as Array<
+      [keyof typeof expectedAuctionRacesByPreset, ReadonlyArray<number>]
+    >) {
+      const engine = createMeetingEngine();
+      engine.createMeeting({ preset });
+
+      expect(engine.getSnapshot().stableAuctionRaceNumbers).toEqual(
+        expectedRaceNumbers,
+      );
+
+      const encounteredAuctionRaces: number[] = [];
+
+      while (engine.getSnapshot().lifecycle !== "Complete") {
+        const snapshot = engine.getSnapshot();
+
+        if (snapshot.racePhase === "Auction") {
+          encounteredAuctionRaces.push(snapshot.raceNumber);
+          engine.recordStableAuctionOutcome({
+            winnerPlayerName: null,
+            winningBidGBP: null,
+            selectedSnailName: null,
+          });
+        }
+
+        engine.advancePhase();
+      }
+
+      expect(encounteredAuctionRaces).toEqual(expectedRaceNumbers);
+    }
+  });
+
   it("requires host-recorded Stable Auction outcome before progressing to running on auction races", () => {
     const engine = createMeetingEngine();
     engine.createMeeting({ preset: "Short" });
