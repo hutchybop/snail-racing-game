@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createMeetingEngine } from "../../src/domain/meeting-engine/meetingEngine";
+import {
+  createMeetingEngine,
+  deriveStatsSummaryByPlayer,
+} from "../../src/domain/meeting-engine/meetingEngine";
 
 const createSequenceRandom = (...values: number[]): (() => number) => {
   const queue = [...values];
@@ -353,6 +356,104 @@ describe("Meeting engine", () => {
     expect(winningRecorded).toBe(true);
     expect(engine.getSnapshot().winningSlips).toHaveLength(1);
     expect(engine.getSnapshot().winningSlips[0]?.snailName).toBe(winner);
+  });
+
+  it("builds end-of-meeting stats summary ordered by total paid out then winning-slip count", () => {
+    expect(
+      deriveStatsSummaryByPlayer(
+        [
+          {
+            raceNumber: 1,
+            playerName: "Alex",
+            snailName: "Steady Shell",
+            stakeGBP: 10,
+            decimalOdds: 2,
+            payoutGBP: 20,
+          },
+          {
+            raceNumber: 1,
+            playerName: "Sam",
+            snailName: "Steady Shell",
+            stakeGBP: 5,
+            decimalOdds: 2,
+            payoutGBP: 10,
+          },
+          {
+            raceNumber: 2,
+            playerName: "Sam",
+            snailName: "Rapid Trail",
+            stakeGBP: 5,
+            decimalOdds: 2,
+            payoutGBP: 10,
+          },
+          {
+            raceNumber: 2,
+            playerName: "Pat",
+            snailName: "Rapid Trail",
+            stakeGBP: 5,
+            decimalOdds: 2,
+            payoutGBP: 10,
+          },
+        ],
+        {
+          Alex: 20,
+          Sam: 20,
+          Pat: 10,
+        },
+      ),
+    ).toEqual([
+      {
+        playerName: "Sam",
+        totalPaidOutGBP: 20,
+        winningSlipCount: 2,
+      },
+      {
+        playerName: "Alex",
+        totalPaidOutGBP: 20,
+        winningSlipCount: 1,
+      },
+      {
+        playerName: "Pat",
+        totalPaidOutGBP: 10,
+        winningSlipCount: 1,
+      },
+    ]);
+
+    const engine = createMeetingEngine({
+      random: createSequenceRandom(0.5, 0.5, 0.5, 0.5, 0.5, 0.5),
+    });
+    engine.createMeeting({ preset: "Short" });
+    engine.advancePhase();
+    engine.advancePhase();
+    engine.advancePhase();
+
+    const winner = engine.getSnapshot().winningSnailName;
+    expect(winner).not.toBeNull();
+
+    const alexFirst = engine.recordWinningSlip({
+      playerName: "Alex",
+      snailName: winner ?? "",
+      stakeGBP: 10,
+    });
+    const samFirst = engine.recordWinningSlip({
+      playerName: "Sam",
+      snailName: winner ?? "",
+      stakeGBP: 5,
+    });
+    const samSecond = engine.recordWinningSlip({
+      playerName: "Sam",
+      snailName: winner ?? "",
+      stakeGBP: 5,
+    });
+
+    expect(alexFirst).toBe(true);
+    expect(samFirst).toBe(true);
+    expect(samSecond).toBe(true);
+    const summary = engine.getSnapshot().statsSummaryByPlayer;
+    expect(summary).toHaveLength(2);
+    expect(summary[0]?.totalPaidOutGBP).toBeGreaterThanOrEqual(
+      summary[1]?.totalPaidOutGBP ?? Number.POSITIVE_INFINITY,
+    );
   });
 
   it("rejects malformed stake values without mutating settlement state", () => {

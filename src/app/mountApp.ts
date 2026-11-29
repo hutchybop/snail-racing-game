@@ -1,5 +1,6 @@
 import { createPhaserRacePresenter } from "../adapters/phaser/createPhaserRacePresenter";
 import { createUiMeetingEngineAdapter } from "../adapters/ui/createUiMeetingEngineAdapter";
+import { createMeetingCompletionSummary } from "./meetingCompletionSummary";
 import type {
   MeetingLengthPreset,
   MeetingSnapshot,
@@ -54,6 +55,8 @@ export const mountApp = (root: Element | null): void => {
     };
   };
 
+  const formatGBP = (amount: number): string => `£${amount.toLocaleString()}`;
+
   const render = (): void => {
     const snapshot = engine.getSnapshot();
     const canAdvanceSetup =
@@ -67,6 +70,48 @@ export const mountApp = (root: Element | null): void => {
     const canNext = snapshot.racePhase === "Result";
     const eventCue = createEventCue(snapshot);
     const enhancementCue = createEnhancementCue(snapshot);
+    const completionSummary = createMeetingCompletionSummary(
+      snapshot.statsSummaryByPlayer,
+    );
+    const completionRows = completionSummary.rows
+      .map(
+        (row) => `
+            <tr>
+              <td>${row.playerName}</td>
+              <td>${formatGBP(row.totalPaidOutGBP)}</td>
+              <td>${row.winningSlipCount}</td>
+            </tr>
+          `,
+      )
+      .join("");
+    const completionSummaryMarkup =
+      snapshot.lifecycle !== "Complete"
+        ? ""
+        : `
+          <section class="card mt-4">
+            <div class="card-body">
+              <h2 class="h4 mb-2">${completionSummary.heading}</h2>
+              <p class="mb-2">${completionSummary.subheading}</p>
+              <p class="mb-3"><em>${completionSummary.officialWinnerNote}</em></p>
+              ${
+                completionSummary.rows.length === 0
+                  ? '<p class="mb-0">No winning slips were recorded for this Meeting.</p>'
+                  : `<div class="table-responsive">
+                      <table class="table table-sm mb-0">
+                        <thead>
+                          <tr>
+                            <th scope="col">Player</th>
+                            <th scope="col">Total paid out</th>
+                            <th scope="col">Winning slips</th>
+                          </tr>
+                        </thead>
+                        <tbody>${completionRows}</tbody>
+                      </table>
+                    </div>`
+              }
+            </div>
+          </section>
+        `;
 
     root.innerHTML = `
       <div class="container py-5">
@@ -124,8 +169,9 @@ export const mountApp = (root: Element | null): void => {
             enhancementCue
               ? `[✨] [${enhancementCue.target}] [${enhancementCue.effect}]`
               : "[✨] [All snails] [No active enhancement]"
-          }</p>
+            }</p>
         </section>
+        ${completionSummaryMarkup}
       </div>
     `;
 

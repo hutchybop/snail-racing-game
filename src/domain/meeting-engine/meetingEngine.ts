@@ -97,6 +97,12 @@ export interface WinningSlip {
   payoutGBP: number;
 }
 
+export interface PlayerStatsSummaryEntry {
+  playerName: string;
+  totalPaidOutGBP: number;
+  winningSlipCount: number;
+}
+
 export interface MeetingSnapshot {
   meetingName: string;
   meetingLengthPreset: MeetingLengthPreset;
@@ -117,6 +123,7 @@ export interface MeetingSnapshot {
   stableAuctionOutcomes: ReadonlyArray<StableAuctionOutcome>;
   winningSlips: ReadonlyArray<WinningSlip>;
   totalPaidOutByPlayer: Readonly<Record<string, number>>;
+  statsSummaryByPlayer: ReadonlyArray<PlayerStatsSummaryEntry>;
 }
 
 const racesByPreset: Record<MeetingLengthPreset, number> = {
@@ -618,11 +625,43 @@ const createInitialSnapshot = (): MeetingSnapshot => {
     stableAuctionOutcomes: [],
     winningSlips: [],
     totalPaidOutByPlayer: {},
+    statsSummaryByPlayer: [],
   };
 };
 
 const cloneSnapshot = (snapshot: MeetingSnapshot): MeetingSnapshot =>
   structuredClone(snapshot);
+
+export const deriveStatsSummaryByPlayer = (
+  winningSlips: ReadonlyArray<WinningSlip>,
+  totalPaidOutByPlayer: Readonly<Record<string, number>>,
+): Array<PlayerStatsSummaryEntry> => {
+  const winningSlipCountByPlayer = winningSlips.reduce<Record<string, number>>(
+    (counts, slip) => ({
+      ...counts,
+      [slip.playerName]: (counts[slip.playerName] ?? 0) + 1,
+    }),
+    {},
+  );
+
+  return Object.entries(totalPaidOutByPlayer)
+    .map(([playerName, totalPaidOutGBP]) => ({
+      playerName,
+      totalPaidOutGBP,
+      winningSlipCount: winningSlipCountByPlayer[playerName] ?? 0,
+    }))
+    .sort((a, b) => {
+      if (b.totalPaidOutGBP !== a.totalPaidOutGBP) {
+        return b.totalPaidOutGBP - a.totalPaidOutGBP;
+      }
+
+      if (b.winningSlipCount !== a.winningSlipCount) {
+        return b.winningSlipCount - a.winningSlipCount;
+      }
+
+      return a.playerName.localeCompare(b.playerName);
+    });
+};
 
 export const createMeetingEngine = (
   options: CreateMeetingEngineOptions = {},
@@ -914,15 +953,20 @@ export const createMeetingEngine = (
         decimalOdds: winningDecimalOdds,
         payoutGBP,
       };
+      const winningSlips = [...snapshot.winningSlips, slip];
+      const totalPaidOutByPlayer = {
+        ...snapshot.totalPaidOutByPlayer,
+        [playerName]: (snapshot.totalPaidOutByPlayer[playerName] ?? 0) + payoutGBP,
+      };
 
       snapshot = {
         ...snapshot,
-        winningSlips: [...snapshot.winningSlips, slip],
-        totalPaidOutByPlayer: {
-          ...snapshot.totalPaidOutByPlayer,
-          [playerName]:
-            (snapshot.totalPaidOutByPlayer[playerName] ?? 0) + payoutGBP,
-        },
+        winningSlips,
+        totalPaidOutByPlayer,
+        statsSummaryByPlayer: deriveStatsSummaryByPlayer(
+          winningSlips,
+          totalPaidOutByPlayer,
+        ),
       };
 
       return true;
